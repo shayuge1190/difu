@@ -1,0 +1,18 @@
+# Godot 4
+.godot/
+/android/
+*.translation
+
+# Export output
+/build/
+/export/
+*.exe
+*.pck
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary import tests for candidate art
+scenes/chapter_01/_import_test/

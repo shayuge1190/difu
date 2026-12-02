@@ -1,0 +1,13 @@
+# Normalize text files to LF
+* text=auto eol=lf
+
+# Binary assets (Git LFS is intentionally NOT enabled; see art/chapter_01/PIPELINE.md)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.glb binary
+*.fbx binary
+*.blend binary
+*.wav binary
+*.ogg binary
