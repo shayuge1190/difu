@@ -8,7 +8,7 @@
 
 ## 0. 给 Claude 的首要指令
 
-请先完整阅读本文件和 `assets/第一章_美术风格参考板_v1.png`，再开始工作。
+请先完整阅读本文件和 `art/chapter_01/reference/chapter1_style_board_v1.png`，再开始工作。
 
 你现在的角色是本项目的**美术统筹与 AI 资产生产协调员**，不是剧情改编者。请遵守：
 
@@ -72,9 +72,9 @@
 
 ## 2. 参考板说明
 
-请查看：`assets/chapter1_style_board_v1.png`。下图为本项目第一版视觉方向拼板：
+请查看：`art/chapter_01/reference/chapter1_style_board_v1.png`。下图为本项目第一版视觉方向拼板：
 
-![第一章美术风格参考板](assets/chapter1_style_board_v1.png)
+![第一章美术风格参考板](../art/chapter_01/reference/chapter1_style_board_v1.png)
 
 这张图是本项目第一版视觉方向拼板，供 Claude 与美术生成工具理解整体气氛。它主要表达：
 
@@ -206,6 +206,8 @@
 - 幽灵伙伴那些奇怪话语背后的真实含义。
 
 > 剧情边界提醒：目前用户已明确要求青牛相关的隐藏故事留到第二周目。第一周目可以展示原始梗概中已经讲出的“青牛在农家生活、挡刀救人”的表层片段，但不得用旁白、画面细节或角色台词解释其隐藏罪孽与消失原因。如果用户后续决定把青牛表层经历也整体移到第二周目，再调整该 CG 资产等级。
+>
+> **用户确认补充（2026-12-02）：** 青牛的完整故事只在第二周目揭晓。第一周目不能展示青牛完整的前世经历，不能揭露它的罪孽，不能解释它为什么消失，也不能制作直接暴露这些秘密的 CG。第一周目可以出现青牛借钱、与狗交流、后来消失等表面事件，但要保留悬念。幽灵伙伴的神秘台词保留，第一周目不解释其含义。CH01_CG_005～007（农家生活、挡刀、告别）是否属于第一周目可见的表层事件，`待用户确认`。
 
 ### 5.3 幽灵伙伴的伏笔台词
 
@@ -405,7 +407,7 @@ art/
     environments/
       protagonist_home/
       yanluo_hall/
-      nai he_bridge/
+      naihe_bridge/
       baishi_hall/
     cg/
       first_loop/
@@ -419,7 +421,7 @@ art/
 
 - 角色设定：`CH01_CHAR_PROTAGONIST_SHEET_v01.png`
 - 场景概念：`CH01_ENV_YANLUO_HALL_CONCEPT_v01.png`
-- 第一周目 CG：`CH01_CG_001_FIRST_LOOP_DOG_LUXURY_HOME_v01.png`
+- 第一周目 CG：`CH01_CG_002_FIRST_LOOP_DOG_LUXURY_HOME_v01.png`
 - 二周目占位：`CH01_NG2_CG_001_LOCKED_PLACEHOLDER.md`
 
 每个正式资产保留生成源提示词或简短生成记录，至少注明：使用的参考图、生成工具、版本、修改次数、验收状态。未经验收的图放在 `drafts` 或 `candidate` 子目录，不要覆盖 `approved` 资产。
