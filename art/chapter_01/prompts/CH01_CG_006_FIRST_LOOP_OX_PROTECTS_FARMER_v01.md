@@ -1,0 +1,34 @@
+# CH01_CG_006_FIRST_LOOP_OX_PROTECTS_FARMER_v01 · 青牛为救主人挡刀
+
+- 状态：待生成（阶段 D。三项风格验证通过后才开始，本轮不出图）
+- 剧透等级：FIRST_LOOP
+- 生成工具：ChatGPT ImageGen（外部，由用户生成并上传）
+- 输出：4 张候选，16:9 横图，宽度 ≥ 1920 px
+- 上传后存放：`art/chapter_01/cg/first_loop/candidate/CH01_CG_006_FIRST_LOOP_OX_PROTECTS_FARMER_v01_cand01.png` … `_cand04.png`
+- 参考图：必须附已验收的 CG_005，保持青牛毛色、体型与农夫造型一致。
+
+## 画面内容（第一周目正式设定）
+
+夜晚农家院落，盗贼持刀威胁牛主人，青牛冲上前挡在主人身前。表现保护的动作瞬间与主人的震惊。不出现血腥伤口，不夸张暴力。
+
+## 剧透自查
+
+- 只画这一次挡刀的动作瞬间。
+- 盗贼只作为一次性威胁出现，面部处于阴影中，不设计成可辨认的角色。
+- 不出现回忆画面、叠影或象征性意象。
+
+## 提示词（整段复制到 ChatGPT）
+
+```
+Create a 16:9 widescreen landscape image. Keep the ox and the farmer exactly as in the attached reference image.
+
+Original Chinese fantasy cinematic anime story CG, tense emotional moment. Night in a humble rural Chinese farmhouse courtyard. A thief, his face hidden in shadow, raises a knife toward the startled farmer. The loyal blue-grey ox charges in from the side and places its body between the thief and the farmer, head lowered, protecting its owner. The farmer stumbles back with a shocked expression. The moment just before impact, with dynamic motion and strong silhouettes. Warm lantern light from the doorway against cool blue night mist. No blood, no visible wound. Cinematic composition with clear foreground, midground and background.
+
+Avoid: any text, letters, gibberish, subtitles, speech bubbles, watermark, logo, UI; blood, gore, visible wounds or graphic violence; the knife touching any body; more than one ox; more than one thief; flashback, memory overlay, ghostly double image or symbolic imagery; extra or deformed limbs, hooves or fingers; photorealism; low resolution; collage or multiple panels.
+```
+
+## 生成记录
+
+| 文件 | 工具/模型 | 种子 | 修改次数 | 状态 |
+|---|---|---|---|---|
+| （尚无） | ChatGPT ImageGen | 不适用 | | |

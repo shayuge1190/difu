@@ -13,8 +13,8 @@ WARN_BYTES = 50 * 1024 * 1024   # 50 MiB: needs separate review
 ERROR_BYTES = 95 * 1024 * 1024  # stay well below GitHub's 100 MiB hard limit
 
 DIR_RE = re.compile(r"^[a-z0-9_]+$")
-# Asset IDs follow the design doc: CH01_<TYPE>_..._vNN[_candNN].<ext>
-ASSET_RE = re.compile(r"^CH01_[A-Z0-9_]+_v\d{2}(_cand\d{2})?\.(png|glb)$")
+# Asset IDs follow the design doc: [NG2_]CH01_<TYPE>_..._vNN[_candNN].<ext>
+ASSET_RE = re.compile(r"^(NG2_)?CH01_[A-Z0-9_]+_v\d{2}(_cand\d{2})?\.(png|glb)$")
 IGNORED_NAMES = {".gdignore", ".gitkeep"}
 
 

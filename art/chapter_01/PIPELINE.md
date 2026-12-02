@@ -1,4 +1,4 @@
-# 第一章 AI 美术生产与 Godot 导入方案 v0.2
+# 第一章 AI 美术生产与 Godot 导入方案 v0.3
 
 依据：`docs/第一章_AI美术风格与资产制作说明.md` 与 `art/chapter_01/reference/chapter1_style_board_v1.png`。
 范围：只覆盖第一章。当前处于阶段 A（三项风格验证），验收前不批量生产。
@@ -64,7 +64,8 @@ art/chapter_01/
   environments/yanluo_hall/approved/
   cg/first_loop/candidate/                   # （.gdignore）
   cg/first_loop/approved/
-  cg/second_loop_locked/                     # 只放占位说明，不生成内容（.gdignore）
+  cg/second_loop_locked/                     # 第二周目资产登记与提示词草稿，暂不生成图片（.gdignore）
+docs/second_loop_locked/                     # 第二周目剧情文档（锁定）
 ```
 
 - 带 `.gdignore` 的目录不会被 Godot 导入。只有 `approved/` 中的文件会被游戏引用。
@@ -101,12 +102,30 @@ art/chapter_01/
 | 阎罗殿概念 | `CH01_ENV_YANLUO_HALL_CONCEPT_v01_cand01.png` | `CH01_ENV_YANLUO_HALL_CONCEPT_v01.png` |
 | 阎罗殿灰盒截图 | — | `CH01_ENV_YANLUO_HALL_GREYBOX_SHOT_v01.png` |
 | 剧情 CG | `CH01_CG_002_FIRST_LOOP_DOG_LUXURY_HOME_v01_cand01.png` | `CH01_CG_002_FIRST_LOOP_DOG_LUXURY_HOME_v01.png` |
+| 第二周目 CG | `NG2_CH01_CG_002_SECOND_LOOP_ONLY_DID_NOT_SAVE_v01_cand01.png` | `NG2_CH01_CG_002_SECOND_LOOP_ONLY_DID_NOT_SAVE_v01.png` |
 
-## 7. 剧透控制（用户确认 2026-12-02）
+## 7. 剧透控制（用户正式设定 2026-12-02 第二版，取代第一版）
 
-- 青牛的完整故事只在第二周目揭晓。第一周目不展示青牛完整前世经历，不揭露其罪孽，不解释其消失原因，不制作直接暴露这些秘密的 CG。
-- 第一周目可以出现青牛借钱、与狗交流、后来消失等表面事件，保留悬念。
+### 7.1 第一周目（正常展示）
+
+- 青牛成为牛之后这一世的完整经历：农家主人一家善待青牛、日常劳作、为救主人挡刀、青牛死亡、主人一家为它烧纸钱。
+- 对应 CG：**CH01_CG_005～007 属于第一周目**，文件名带 `FIRST_LOOP`，提示词在 `prompts/`。
+- 青牛借钱给狗、与狗交流、后来消失等表面事件，保留悬念。
 - 幽灵伙伴的神秘台词保留，第一周目不解释含义：「有些事情啊，第一次看不明白也没关系。」「等你真的经历过一次，就知道哪里不对劲了。」
-- 主角没有失忆。贫穷男人的具体罪孽未定稿，不得补写。
-- 每个 CG 文件名带 `FIRST_LOOP` 或 `SECOND_LOOP_ONLY`；第二周目内容只在 `cg/second_loop_locked/` 写占位说明，不写画面揭示内容。
-- 每份提示词写完后对照本节检查一遍，检查结果记录在 `reports/ART_PRODUCTION_STATUS.md`。
+- 主角没有失忆。
+
+### 7.2 第二周目（锁定）
+
+- **青牛成为牛之前的人生属于第二周目**：生前被同村人嘲讽、同村人醉酒落水、他因怨恨没有施救、同村人溺亡后他一直愧疚、他死于富态老板的豆腐渣工程事故、到地府后主动要求去十八层地狱赎罪。
+- 第二周目轮回点事件「返回阎罗殿看看」。
+- 剧情文档：`docs/second_loop_locked/NG2_CH01_OX_RETURN_TO_HALL_EVENT.md`。
+- 资产登记与提示词草稿：`cg/second_loop_locked/NG2_CH01_ASSET_REGISTER.md`。文件名用 `NG2_CH01_` 前缀并带 `SECOND_LOOP_ONLY`。暂不生成图片。
+
+### 7.3 隔离规则
+
+- `prompts/` 目录只放第一周目提示词。第一周目提示词、立绘、对话和 UI 文本不得引用 7.2 节内容，反向提示词也不写这些内容（只用"回忆画面、叠影、象征性意象"等通用词）。
+- 第一周目资产额外检查：
+  - 贫穷男人的第一周目立绘不穿工地服装、不戴安全帽、身上没有灰尘或伤痕。
+  - CH01_CG_001 中贫穷男人与富态老板之间不表现相识或仇视。
+  - 青牛与贫穷男人相关的第一周目画面不出现落水、酒坛、工地等意象。
+- 每份提示词写完后对照本节检查一遍，结果记录在 `reports/ART_PRODUCTION_STATUS.md`。
