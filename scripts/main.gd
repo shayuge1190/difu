@@ -88,6 +88,7 @@ func _process(delta: float) -> void:
 	if free and not player.input_enabled:
 		ui.end_conversation()
 		set_speaker_marker("")
+		talk_partner = ""
 	player.input_enabled = free
 	_update_followers(delta)
 	_update_camera(delta)
@@ -106,23 +107,67 @@ func _unhandled_input(event: InputEvent) -> void:
 		interact(_nearest)
 
 
-## 对话时镜头整体右移约 2 m，让对话双方的 3D 角色落在画面左侧，不被右侧立绘挡住。
-const TALK_CAMERA_SHIFT := Vector3(2.0, 0, 0)
-var _cam_shift := Vector3.ZERO
+
+
+## 对话镜头：从右前方斜看主角与说话人，注视点放在两人中点右侧，
+## 让两个 3D 角色分开、落在画面左侧，不被右侧立绘挡住。
+const TALK_CAM_OFFSET := Vector3(4.5, 5.0, 6.5)
+const TALK_LOOK_SHIFT := Vector3(2.2, 0.8, 0)
+var talk_partner := ""
+var _look := Vector3.ZERO
+
+
+## 对话双方相距超过这个距离时，镜头只跟随主角。
+const TALK_MAX_PAIR_DISTANCE := 9.0
+
+
+func _partner_pos():
+	if talk_partner != "" and actors.has(talk_partner):
+		var q: Vector3 = actors[talk_partner].global_position
+		if q.distance_to(player.global_position) <= TALK_MAX_PAIR_DISTANCE:
+			return q
+	return null
+
+
+func talk_focus() -> Vector3:
+	var q = _partner_pos()
+	return player.global_position if q == null else (player.global_position + q) * 0.5
+
+
+func camera_goal(talking: bool) -> Array:
+	if talking:
+		var mid := talk_focus()
+		var q = _partner_pos()
+		var d: float = 0.0 if q == null else player.global_position.distance_to(q)
+		var k := clampf(d / 2.5, 1.0, 2.2)   # 两人相距越远，镜头拉得越远
+		return [mid + TALK_CAM_OFFSET * k, mid + TALK_LOOK_SHIFT * k]
+	return [player.global_position + Vector3(0, 7.5, 8.5), player.global_position + Vector3(0, 0.8, 0)]
 
 
 func _update_camera(delta: float) -> void:
 	var talking := ui.portraits.is_showing() or ui.dialogue.is_open
-	_cam_shift = _cam_shift.lerp(TALK_CAMERA_SHIFT if talking else Vector3.ZERO, clampf(delta * 4.0, 0, 1))
-	var target := player.global_position + Vector3(0, 7.5, 8.5) + _cam_shift
-	camera.global_position = camera.global_position.lerp(target, clampf(delta * 6.0, 0, 1))
-	camera.look_at(player.global_position + Vector3(0, 0.8, 0) + _cam_shift)
+	var goal := camera_goal(talking)
+	var t := clampf(delta * 4.0, 0, 1)
+	camera.global_position = camera.global_position.lerp(goal[0], t)
+	_look = _look.lerp(goal[1], t)
+	camera.look_at(_look)
+
+
+## 立即把镜头放到目标位置（场景切换、测试用）。
+func snap_camera(talking := false) -> void:
+	var goal := camera_goal(talking)
+	camera.global_position = goal[0]
+	_look = goal[1]
+	camera.look_at(_look)
 
 
 # ---- 对白（通用对话系统入口）----
 
 func present_line(op: String, step: Dictionary) -> void:
-	set_speaker_marker("" if op == "narr" else GameUI.speaker_id_for(step))
+	var sid := "" if op == "narr" else GameUI.speaker_id_for(step)
+	if sid != "" and sid != "player" and actors.has(sid):
+		talk_partner = sid
+	set_speaker_marker(sid)
 	await ui.present_line(op, step)
 
 
@@ -213,10 +258,16 @@ func travel_to(id: String) -> void:
 var transitioning := false
 
 
-func change_location_faded(id: String) -> void:
+## at：可选站位点名，剧情切换场景后主角直接站在该处（例如判官面前）。
+func change_location_faded(id: String, at: String = "") -> void:
 	transitioning = true
 	await ui.fade_to(1.0, 0.25, time_scale)
 	change_location(id)
+	if at != "" and _spots.has(at):
+		player.global_position = _spots[at]
+		for g in ghosts:
+			g.global_position = _spots[at] + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
+		snap_camera()
 	await ui.fade_to(0.0, 0.25, time_scale)
 	transitioning = false
 
@@ -242,7 +293,8 @@ func change_location(id: String) -> void:
 		_spawn_actor(rid, info.spots.get(rid, Vector3.ZERO))
 	for i in followers.size():
 		_spawn_actor(followers[i], info.spawn + Vector3(-1.0 - i * 0.8, 0, 1.0 + i * 0.4))
-	camera.global_position = player.global_position + Vector3(0, 7.5, 8.5)
+	talk_partner = ""
+	snap_camera()
 
 
 var _spots: Dictionary = {}

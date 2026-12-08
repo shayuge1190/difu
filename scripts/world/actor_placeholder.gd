@@ -33,10 +33,11 @@ static func create(id: String) -> ActorPlaceholder:
 		mi.position.y = mesh.radius
 	a.add_child(mi)
 	var label := Label3D.new()
-	label.text = "%s\n〔占位〕" % a.display_name
+	var ghost := bool(c.get("ghost", false))
+	label.text = ("%s〔占位〕" % a.display_name) if ghost else ("%s\n〔占位〕" % a.display_name)
 	label.position.y = height + 0.45
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 48
+	label.font_size = 24 if ghost else 48
 	label.pixel_size = 0.006
 	label.outline_size = 8
 	a.add_child(label)

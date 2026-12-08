@@ -59,11 +59,11 @@ func _ready() -> void:
 	_card.offset_top = 60
 	frame.add_child(_card)
 	_card_head = Panel.new()
-	_card_head.position = Vector2(w / 2 - 110, 150)
+	_card_head.position = Vector2(w / 2 - 110, 210)
 	_card_head.size = Vector2(220, 220)
 	_card.add_child(_card_head)
 	_card_body = Panel.new()
-	_card_body.position = Vector2(w / 2 - 210, 400)
+	_card_body.position = Vector2(w / 2 - 210, 450)
 	_card_body.size = Vector2(420, h)
 	_card.add_child(_card_body)
 	_card_title = Label.new()
@@ -75,7 +75,7 @@ func _ready() -> void:
 	_card_title.add_theme_color_override("font_color", Color(1, 0.75, 0.4))
 	_card.add_child(_card_title)
 	_card_info = Label.new()
-	_card_info.position = Vector2(0, 500)
+	_card_info.position = Vector2(0, 76)
 	_card_info.size = Vector2(w, 120)
 	_card_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_card_info.add_theme_font_size_override("font_size", 30)

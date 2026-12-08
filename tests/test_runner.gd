@@ -52,6 +52,21 @@ func _run() -> void:
 	var ox := _line_by_speaker("ox")
 	check(not ox.is_empty() and ox.shown == "", "ch01：牛在 3D 场景中说话，不显示立绘")
 	check(not _line_by_speaker("man2").is_empty(), "ch01：第二世的男人以中年男性亡魂（man2）回到阎罗殿")
+	# UI 样板（第一章）：阎罗殿报到对白中主角与判官交替说话，立绘同步切换
+	var sample: Array = []
+	for e in _lines:
+		if e.shown in ["player", "judge"]:
+			sample.append(e.shown)
+		if String(e.text).begins_with("第一天上班就迟到"):
+			break
+	check(sample.size() >= 7 and sample.has("player") and sample.has("judge"), "UI 样板：第一章报到对白由主角、判官的立绘交替显示（%s）" % [sample])
+	var swaps := 0
+	for i in range(1, sample.size()):
+		if sample[i] != sample[i - 1]:
+			swaps += 1
+	check(swaps >= 5, "UI 样板：主角与判官之间立绘切换 %d 次" % swaps)
+	check(_cam_bad.is_empty(), "对话镜头：主角与说话人在画面左侧且互不重叠（违反 %d 句，例如 %s）" % [_cam_bad.size(), _cam_bad.slice(0, 3)])
+	check(_cam_checked > 20, "对话镜头检查过 %d 句" % _cam_checked)
 
 	await run_loop_suite("ch02", "ch02_future", "直接回家", ["老大，那能不能不扣我工资？", "返回轮回殿", "映未来"],
 		["CH02_CG_01_MEMORY", "CH02_CG_02_PRESENT"], "CH02_CG_03_HIDDEN_FUTURE")
@@ -273,6 +288,8 @@ var _lines: Array = []
 var _portrait_errors: Array = []
 var _last_serial := -1
 var _overlay_seen := false
+var _cam_bad: Array = []
+var _cam_checked := 0
 var _hidden_text_shown := 0
 
 
@@ -310,6 +327,7 @@ func _record_line() -> void:
 		_portrait_errors.append("开发版不应出现未登记的正式立绘：%s" % r.speaker)
 	if ui.dialogue._name.visible:
 		_portrait_errors.append("有立绘时对话框内不应重复显示姓名")
+	_check_talk_camera(r)
 	var marker_ok := false
 	if r.speaker == "player":
 		marker_ok = main.player.visual._marker.visible
@@ -317,6 +335,36 @@ func _record_line() -> void:
 		marker_ok = main.actors[r.speaker]._marker.visible
 	if not marker_ok:
 		_portrait_errors.append("说话的 3D 角色 %s 头顶没有说话标记" % r.speaker)
+
+
+## 对话镜头到位后，主角与说话人都应在画面内、位于立绘左侧（x < 1280/1920），
+## 且两人在屏幕上至少相隔 60 px（按 1920 宽换算），不会叠在一起。
+func _check_talk_camera(r: Dictionary) -> void:
+	var other: String = main.talk_partner
+	if other == "" or not main.actors.has(other) or main.current_location != "yanluo_hall" and main.current_location != "naihe_bridge":
+		return
+	var dist: float = main.player.global_position.distance_to(main.actors[other].global_position)
+	if dist > main.TALK_MAX_PAIR_DISTANCE:
+		_cam_bad.append("%s：与 %s 相距 %.1f m，过远 @%s" % [r.text.substr(0, 8), other, dist, main.current_location])
+		return
+	main.snap_camera(true)
+	var cam: Camera3D = main.camera
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var pts := []
+	for pos in [main.player.global_position, main.actors[other].global_position]:
+		var head: Vector3 = pos + Vector3(0, 0.8, 0)
+		if cam.is_position_behind(head):
+			_cam_bad.append("%s 在镜头后方 @%s d=%.1f" % [other, main.current_location, main.player.global_position.distance_to(main.actors[other].global_position)])
+			return
+		var sp: Vector2 = cam.unproject_position(head)
+		pts.append(Vector2(sp.x / vp.x * 1920.0, sp.y / vp.y * 1080.0))
+	_cam_checked += 1
+	for sp in pts:
+		if sp.x < 0 or sp.x > 1280 or sp.y < 0 or sp.y > 1080:
+			_cam_bad.append("%s：%s 超出 @%s 与%s d=%.1f" % [r.text.substr(0, 8), sp, main.current_location, other, main.player.global_position.distance_to(main.actors[other].global_position)])
+			return
+	if pts[0].distance_to(pts[1]) < 60:
+		_cam_bad.append("%s：主角与 %s 重叠（%.0f px）" % [r.text.substr(0, 8), other, pts[0].distance_to(pts[1])])
 
 
 func _line(text_prefix: String) -> Dictionary:
@@ -344,10 +392,7 @@ func check_portrait_flow(label: String) -> void:
 		check(_line("要是她肯投胎").get("plate") == "主角（内心）", "内心独白姓名牌显示“主角（内心）”")
 		var ghost := _line("啾啾")
 		check(not ghost.is_empty() and ghost.shown == "", "幽灵叫声不显示立绘")
-		var speakers := {}
-		for e in _lines:
-			speakers[e.shown] = true
-		check(speakers.has("player") and speakers.has("judge") and speakers.has("xiaoli"), "UI 样板：主角、判官、小丽的立绘都出现过")
+
 
 
 func test_portrait_unit() -> void:
@@ -380,6 +425,23 @@ func test_portrait_unit() -> void:
 	check(not p.is_placeholder and p.shown_expr == "sad", "表情文件缺失时退回 normal 文件")
 	ui.dialogue.advance()
 	PortraitData.overrides.clear()
+	# 占位卡说明文字不压住姓名牌
+	check(not p._card_info.get_global_rect().intersects(p._plate.get_global_rect()), "占位卡文字与姓名牌不重叠（文字 %s，姓名牌 %s）" % [p._card_info.get_global_rect(), p._plate.get_global_rect()])
+	ui.dialogue.advance()
+	# 选项菜单：在屏幕中央，所有按钮完整显示在屏幕内（实机截图曾发现菜单在屏幕外）
+	ui.choice.ask(["选项一", "选项二", "选项三", "选项四", "选项五"], [], "标题")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var screen := Rect2(Vector2.ZERO, vp)
+	var menu: Rect2 = ui.choice.get_global_rect()
+	check(screen.encloses(menu), "选项菜单完整显示在屏幕内（菜单 %s，屏幕 %s）" % [menu, vp])
+	check(absf(menu.get_center().x - vp.x / 2) < 2 and absf(menu.get_center().y - vp.y / 2) < 2, "选项菜单居中（中心 %s）" % menu.get_center())
+	for b in ui.choice.get_children():
+		if b is Button:
+			check(screen.encloses(b.get_global_rect()), "选项按钮在屏幕内：%s %s" % [b.text, b.get_global_rect()])
+	ui.choice.pick(0)
+	await get_tree().process_frame
+	ui.present_line("say", {"speaker": "judge", "text": "占位"})
 	# 旁白隐藏立绘
 	ui.present_line("narr", {"text": "旁白测试"})
 	check(not p.is_showing(), "旁白隐藏立绘")

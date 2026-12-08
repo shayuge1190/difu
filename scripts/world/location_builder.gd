@@ -65,6 +65,7 @@ static func build(id: String, root: Node3D) -> Dictionary:
 				"guest_0": Vector3(-1.6, 0, -7.2), "guest_1": Vector3(1.8, 0, -7.0),
 				"guest_2": Vector3(-2.8, 0, -6.0), "guest_3": Vector3(2.8, 0, -6.0),
 				"entrance_guest": Vector3(-1.4, 0, 12.0),
+				"before_judge": Vector3(0, 0, -7.4),
 			}
 		"naihe_bridge":
 			info.bg = Color(0.06, 0.08, 0.12)

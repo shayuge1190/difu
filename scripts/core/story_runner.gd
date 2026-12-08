@@ -161,7 +161,7 @@ func _exec(s: Dictionary, this_pc: int) -> void:
 			main.ui.set_hint(String(s.get("text", "")))
 		"scene":
 			log_event("scene:" + String(s.get("id")))
-			await main.change_location_faded(String(s.get("id")))
+			await main.change_location_faded(String(s.get("id")), String(s.get("at", "")))
 		"guests":
 			main.set_guests(s.get("list", []), s.get("at", []))
 		"despawn":

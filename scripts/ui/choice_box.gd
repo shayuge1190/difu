@@ -9,9 +9,17 @@ var _title: Label
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_CENTER)
-	custom_minimum_size = Vector2(760, 0)
-	position = Vector2(-380, -200)
+	# 屏幕居中：锚点在中心，用 offset 定位，高度随选项数量向上下两侧扩展
+	anchor_left = 0.5
+	anchor_right = 0.5
+	anchor_top = 0.5
+	anchor_bottom = 0.5
+	offset_left = -380
+	offset_right = 380
+	offset_top = -40
+	offset_bottom = 40
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_theme_constant_override("separation", 12)
 	visible = false
 
