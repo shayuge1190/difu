@@ -1,0 +1,12 @@
+{
+  "_note": "章节顺序与开发状态。status: missing=原稿缺失 / playable=可玩 / planned=已整理文档、尚未录入脚本。title_status 见 docs/story/CHAPTER_OVERVIEW.md。",
+  "chapters": [
+    {"id": "ch01", "label": "第一章", "title": "牛与狗", "title_status": "暂定名", "status": "missing"},
+    {"id": "ch02", "label": "第二章", "title": "小丽", "title_status": "暂定名", "status": "playable"},
+    {"id": "ch03", "label": "第三章", "title": "天使与导盲犬", "title_status": "暂定名", "status": "planned"},
+    {"id": "ch04", "label": "第四章", "title": "小溪", "title_status": "暂定名", "status": "planned"},
+    {"id": "ch05", "label": "第五章", "title": "阿度、阿力、小梅", "title_status": "暂定名", "status": "planned"},
+    {"id": "ch06", "label": "第六章", "title": "陈建", "title_status": "暂定名", "status": "planned"},
+    {"id": "ch07", "label": "第七章", "title": "娃儿，莫哭", "title_status": "暂定名", "status": "planned"}
+  ]
+}

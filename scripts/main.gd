@@ -1,0 +1,410 @@
+extends Node
+## 游戏主控：3D 场景、主角与两只幽灵、交互、传送、CG、章节流程、标题菜单。
+##
+## 运行参数（写在 `--` 之后）：
+##   --run-tests          运行 tests/test_runner.gd 的自动流程测试后退出
+##   --save-path=PATH     存档路径（测试用）
+##   --time-scale=N       加速 CG、等待和淡入淡出（测试用）
+
+const INTERACT_RANGE := 1.8
+
+var world: Node3D
+var env: WorldEnvironment
+var camera: Camera3D
+var player: PlayerController
+var ui: GameUI
+var cg: CGPlayer
+var runner: StoryRunner
+
+var current_location := ""
+var actors := {}        # actor_id -> ActorPlaceholder（当前场景中）
+var guest_ids: Array = []
+var followers: Array = []
+var ghosts: Array = []
+var teleport_pos = null
+var time_scale := 1.0
+var in_title := false
+var _nearest := ""
+
+
+func _ready() -> void:
+	InputSetup.ensure_actions()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--time-scale="):
+			time_scale = float(arg.substr("--time-scale=".length()))
+
+	env = WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.55, 0.55, 0.65)
+	env.environment.ambient_light_energy = 0.6
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, 30, 0)
+	sun.light_energy = 0.5
+	add_child(sun)
+
+	world = Node3D.new()
+	world.name = "World"
+	add_child(world)
+
+	player = PlayerController.new()
+	player.name = "Player"
+	add_child(player)
+	for spec in [["ghost_big", Vector3(-0.6, 1.3, 0.3)], ["ghost_small", Vector3(0.6, 1.1, 0.4)]]:
+		var g := ActorPlaceholder.create(spec[0])
+		g.set_meta("offset", spec[1])
+		add_child(g)
+		ghosts.append(g)
+
+	camera = Camera3D.new()
+	camera.fov = 50
+	add_child(camera)
+
+	ui = GameUI.new()
+	add_child(ui)
+	cg = CGPlayer.new()
+	cg.time_scale = time_scale
+	add_child(cg)
+
+	runner = StoryRunner.new()
+	runner.main = self
+	runner.chapter_finished.connect(_on_chapter_finished)
+	add_child(runner)
+
+	if "--run-tests" in OS.get_cmdline_user_args():
+		var t: Node = load("res://tests/test_runner.gd").new()
+		t.set("main", self)
+		add_child(t)
+	else:
+		show_title.call_deferred()
+
+
+# ---- 每帧：输入开关、交互提示、镜头、跟随 ----
+
+func _process(delta: float) -> void:
+	var free := runner.is_free_roam() and not ui.is_modal_open() and not cg.playing and not in_title and not transitioning
+	player.input_enabled = free
+	_update_followers(delta)
+	_update_camera(delta)
+	_nearest = _find_nearest_interactable() if free else ""
+	if _nearest == "":
+		ui.set_prompt("")
+	elif _nearest == "teleport":
+		ui.set_prompt("[E] 传送")
+	else:
+		ui.set_prompt("[E] 交谈：%s" % actors[_nearest].display_name)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact") and _nearest != "":
+		get_viewport().set_input_as_handled()
+		interact(_nearest)
+
+
+func _update_camera(delta: float) -> void:
+	var target := player.global_position + Vector3(0, 7.5, 8.5)
+	camera.global_position = camera.global_position.lerp(target, clampf(delta * 6.0, 0, 1))
+	camera.look_at(player.global_position + Vector3(0, 0.8, 0))
+
+
+func _update_followers(delta: float) -> void:
+	var t := clampf(delta * 5.0, 0, 1)
+	for g in ghosts:
+		var goal: Vector3 = player.global_position + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
+		g.global_position = g.global_position.lerp(goal, t)
+	for i in followers.size():
+		var id: String = followers[i]
+		if actors.has(id):
+			var goal := player.global_position + Vector3(-1.0 - i * 0.8, 0, 1.0 + i * 0.4)
+			var a: Node3D = actors[id]
+			if a.global_position.distance_to(goal) > 0.4:
+				a.global_position = a.global_position.lerp(goal, t)
+
+
+func _find_nearest_interactable() -> String:
+	var best := ""
+	var best_d := INTERACT_RANGE
+	if teleport_pos != null:
+		var d: float = player.global_position.distance_to(teleport_pos)
+		if d < best_d:
+			best = "teleport"
+			best_d = d
+	for id in actors:
+		if not _is_interactable(id):
+			continue
+		var d2: float = player.global_position.distance_to(actors[id].global_position)
+		if d2 < best_d:
+			best = id
+			best_d = d2
+	return best
+
+
+func _is_interactable(id: String) -> bool:
+	if runner.waiting_kind == "interact" and runner.waiting_arg == id:
+		return true
+	return StoryData.character_by_id(id).has("idle")
+
+
+## 交互入口（玩家按 E；测试也走这里）。
+func interact(id: String) -> void:
+	if id == "teleport":
+		open_teleport_menu()
+		return
+	if runner.notify_interact(id):
+		return
+	var idle := String(StoryData.character_by_id(id).get("idle", ""))
+	if idle != "":
+		await ui.dialogue.show_line(actors[id].display_name, idle, "say")
+
+
+# ---- 地点与角色 ----
+
+func open_teleport_menu() -> void:
+	if transitioning:
+		return
+	var ids: Array = []
+	var texts: Array = []
+	for id in LocationBuilder.LOCATIONS:
+		if id != current_location and LocationBuilder.has_teleport(id) and GameState.is_location_unlocked(id):
+			ids.append(id)
+			texts.append(LocationBuilder.display_name(id))
+	texts.append("取消")
+	var idx: int = await ui.choice.ask(texts, [], "前往")
+	if idx < ids.size():
+		await travel_to(ids[idx])
+
+
+## 玩家通过传送点前往某地。
+func travel_to(id: String) -> void:
+	await change_location_faded(id)
+	runner.log_event("arrive:" + id)
+	runner.notify_arrive(id)
+
+
+## 切换过程中（黑幕淡入淡出）玩家不能操作，防止重复触发传送或交互。
+var transitioning := false
+
+
+func change_location_faded(id: String) -> void:
+	transitioning = true
+	await ui.fade_to(1.0, 0.25, time_scale)
+	change_location(id)
+	await ui.fade_to(0.0, 0.25, time_scale)
+	transitioning = false
+
+
+func change_location(id: String) -> void:
+	for c in world.get_children():
+		world.remove_child(c)
+		c.queue_free()
+	actors.clear()
+	guest_ids = []
+	var info := LocationBuilder.build(id, world)
+	current_location = id
+	env.environment.background_color = info.bg
+	teleport_pos = info.teleport
+	if teleport_pos != null:
+		LocationBuilder._cyl(world, 0.7, 0.05, teleport_pos, Color(0.4, 0.9, 1.0, 0.6), false, true)
+	_spots = info.spots
+	player.global_position = info.spawn
+	player.velocity = Vector3.ZERO
+	for g in ghosts:
+		g.global_position = info.spawn + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
+	for rid in LocationBuilder.RESIDENTS.get(id, []):
+		_spawn_actor(rid, info.spots.get(rid, Vector3.ZERO))
+	for i in followers.size():
+		_spawn_actor(followers[i], info.spawn + Vector3(-1.0 - i * 0.8, 0, 1.0 + i * 0.4))
+	camera.global_position = player.global_position + Vector3(0, 7.5, 8.5)
+
+
+var _spots: Dictionary = {}
+
+
+func _spawn_actor(id: String, pos: Vector3) -> void:
+	if actors.has(id):
+		return
+	var a := ActorPlaceholder.create(id)
+	world.add_child(a)
+	a.global_position = pos
+	actors[id] = a
+
+
+## 设置当前场景中的剧情角色（常驻角色与跟随者不受影响）。
+## at：可选，与 list 一一对应的站位点名（见 LocationBuilder 的 spots）。
+func set_guests(list: Array, at: Array = []) -> void:
+	for id in guest_ids:
+		if actors.has(id) and not followers.has(id):
+			actors[id].queue_free()
+			actors.erase(id)
+	guest_ids = []
+	var slot := 0
+	for i in list.size():
+		var id: String = list[i]
+		var pos: Vector3
+		if i < at.size() and _spots.has(at[i]):
+			pos = _spots[at[i]]
+		elif _spots.has(id):
+			pos = _spots[id]
+		elif _spots.has("spot_" + id):
+			pos = _spots["spot_" + id]
+		else:
+			pos = _spots.get("guest_%d" % slot, player.global_position + Vector3(slot, 0, -1.5))
+			slot += 1
+		if not actors.has(id):
+			_spawn_actor(id, pos)
+		guest_ids.append(id)
+
+
+func add_follower(id: String) -> void:
+	if not followers.has(id):
+		followers.append(id)
+	if not actors.has(id):
+		_spawn_actor(id, player.global_position + Vector3(-1.0, 0, 1.0))
+	guest_ids.erase(id)
+
+
+func remove_follower(id: String) -> void:
+	followers.erase(id)
+	if actors.has(id) and not guest_ids.has(id):
+		guest_ids.append(id)
+
+
+# ---- CG ----
+
+func play_cg(cg_id: String, return_scene: String = "") -> void:
+	var data := StoryData.cg(cg_id)
+	if data.is_empty():
+		push_error("CG 目录中没有：%s" % cg_id)
+		return
+	runner.log_event("cg_start:" + cg_id)
+	ui.set_hud_visible(false)
+	var before := Callable()
+	if return_scene != "":
+		before = func(): change_location(return_scene)
+	await cg.play(data, cg_id, before)
+	GameState.mark_cg_seen(cg_id)
+	ui.set_hud_visible(true)
+	runner.log_event("cg_end:" + cg_id)
+
+
+# ---- 存档快照 ----
+
+func snapshot(chapter_id: String, pc: int, quest: String) -> Dictionary:
+	return {
+		"chapter": chapter_id,
+		"pc": pc,
+		"location": current_location,
+		"guests": guest_ids.duplicate(),
+		"followers": followers.duplicate(),
+		"quest": quest,
+	}
+
+
+func restore_snapshot(cp: Dictionary) -> void:
+	followers = Array(cp.get("followers", [])).duplicate()
+	change_location(String(cp.get("location", "home")) if String(cp.get("location", "")) != "" else "home")
+	set_guests(cp.get("guests", []))
+	ui.set_quest(String(cp.get("quest", "")))
+
+
+# ---- 章节流程 ----
+
+func start_chapter(chapter_id: String, pc := 0, restore := {}) -> void:
+	in_title = false
+	ui.set_hud_visible(true)
+	if restore.is_empty():
+		followers = []
+		ui.set_quest("")
+		if current_location == "":
+			change_location("home")
+	else:
+		restore_snapshot(restore)
+	runner.start(chapter_id, pc)
+
+
+func _on_chapter_finished(chapter_id: String, ending: String) -> void:
+	GameState.record_chapter_result(chapter_id, ending)
+	ui.set_quest("")
+	followers = []
+	var next := StoryData.next_chapter(chapter_id)
+	if chapter_id == LoopRules.FINAL_CHAPTER_ID or next.is_empty():
+		GameState.complete_playthrough(StoryData.first_playable_chapter())
+		await ui.dialogue.show_line("", "本周目结束。获得 %d 点轮回点。" % LoopRules.POINTS_PER_PLAYTHROUGH, "narr")
+		show_title()
+	elif next.get("status") == "playable":
+		GameState.set_checkpoint({"chapter": next["id"], "pc": 0})
+		start_chapter(next["id"])
+	else:
+		GameState.set_checkpoint({"chapter": next["id"], "pc": 0})
+		await ui.dialogue.show_line("", "%s《%s》尚未制作，开发版到此为止。" % [next.get("label", ""), next.get("title", "")], "narr")
+		show_title()
+
+
+# ---- 标题菜单 ----
+
+func show_title() -> void:
+	in_title = true
+	runner.stop()
+	ui.set_hud_visible(false)
+	if current_location == "":
+		change_location("home")
+	var items := [
+		["新游戏", _new_game, false],
+		["继续", _continue_game, not GameState.has_save()],
+		["章节选择（开发用）", _chapter_select, false],
+		["开发：增加 3 点轮回点", _dev_points, false],
+		["退出", func(): get_tree().quit(), false],
+	]
+	var texts: Array = []
+	var disabled: Array = []
+	for it in items:
+		texts.append(it[0])
+		disabled.append(it[2])
+	var idx: int = await ui.choice.ask(texts, disabled, "地府引渡人（开发版）")
+	items[idx][1].call()
+
+
+func _new_game() -> void:
+	GameState.reset_new_game()
+	var first := StoryData.first_playable_chapter()
+	await ui.dialogue.show_line("", "第一章《牛与狗》原稿尚未提供，开发版从第二章开始。", "narr")
+	GameState.set_checkpoint({"chapter": first, "pc": 0})
+	start_chapter(first)
+
+
+func _continue_game() -> void:
+	if not GameState.load_game():
+		show_title()
+		return
+	var cp := GameState.checkpoint
+	var id := String(cp.get("chapter", StoryData.first_playable_chapter()))
+	if StoryData.chapter_entry(id).get("status") != "playable":
+		await ui.dialogue.show_line("", "存档所在章节尚未制作。", "narr")
+		show_title()
+		return
+	start_chapter(id, int(cp.get("pc", 0)), cp if cp.has("location") else {})
+
+
+func _chapter_select() -> void:
+	var list := StoryData.chapter_index()
+	var texts: Array = []
+	var disabled: Array = []
+	for c in list:
+		var status := String(c.get("status"))
+		var suffix := "" if status == "playable" else ("（原稿待补充）" if status == "missing" else "（未制作）")
+		texts.append("%s《%s》%s" % [c.get("label"), c.get("title"), suffix])
+		disabled.append(status != "playable")
+	texts.append("返回")
+	disabled.append(false)
+	var idx: int = await ui.choice.ask(texts, disabled, "章节选择（开发用）")
+	if idx >= list.size():
+		show_title()
+		return
+	start_chapter(list[idx]["id"])
+
+
+func _dev_points() -> void:
+	GameState.dev_add_points(3)
+	show_title()
