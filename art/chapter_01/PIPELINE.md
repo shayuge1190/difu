@@ -85,7 +85,7 @@ docs/second_loop_locked/                     # 第二周目剧情文档（锁定
 | 类型 | 规格 | Godot 4.7 导入设置 |
 |---|---|---|
 | 剧情 CG | 16:9 PNG，宽度 ≥ 1920，单张建议 < 10 MiB | Texture2D，Compress: Lossless，Mipmaps 关 |
-| 2D 立绘（后续） | 透明 PNG，高度 ≥ 2048 | Lossless，开启 Fix Alpha Border，检查边缘白边 |
+| 2D 立绘（后续） | 以 `docs/production/PORTRAIT_ART_SPEC.md` 第 2 节为准（2026-12-02 起全游戏统一 1200×1800 透明 PNG） | Lossless，开启 Fix Alpha Border，检查边缘白边 |
 | 概念图 | PNG | 不导入（留在 candidate/ 或 reference/） |
 | 3D 角色 | GLB，见 2.2 节要求，建议 < 30 MiB | 场景导入；材质提取为 `.tres`；动画保存在 AnimationPlayer |
 | 3D 道具（后续） | GLB，单件，原点在底部中心 | 简单碰撞体（盒体或 Simple Convex） |
