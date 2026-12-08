@@ -1,3 +1,5 @@
+> **已被取代（2026-12-02）**：本文件的剧情内容已被 `docs/story/source/difu_story_draft_4.txt` 取代，不再作为当前剧情制作依据，仅保留历史记录。当前第一章整理见 `docs/story/chapters/CH01_NIU_YU_GOU.md`。
+
 # NG2_CH01 · 第二周目轮回点事件：返回阎罗殿看看
 
 > **SECOND_LOOP_ONLY · 锁定文档**

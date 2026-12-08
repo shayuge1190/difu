@@ -6,6 +6,9 @@
   "portraits": {
     "player":   {"expressions": {"normal": "", "smile": "", "sad": "", "surprised": "", "angry": ""}},
     "judge":    {"expressions": {"normal": "", "angry": "", "smile": ""}},
+    "rich_man": {"expressions": {"normal": "", "smile": "", "surprised": "", "angry": ""}},
+    "poor_man": {"expressions": {"normal": "", "sad": ""}},
+    "man2":     {"expressions": {"normal": "", "angry": "", "surprised": ""}},
     "xiaoli":   {"expressions": {"normal": "", "surprised": "", "sad": "", "smile": ""}},
     "yanluo":   {"expressions": {"normal": ""}},
     "dizang":   {"expressions": {"normal": ""}},

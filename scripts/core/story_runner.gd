@@ -164,6 +164,9 @@ func _exec(s: Dictionary, this_pc: int) -> void:
 			await main.change_location_faded(String(s.get("id")))
 		"guests":
 			main.set_guests(s.get("list", []), s.get("at", []))
+		"despawn":
+			for id in s.get("list", []):
+				main.despawn_actor(String(id))
 		"follow":
 			main.add_follower(String(s.get("id")))
 		"unfollow":

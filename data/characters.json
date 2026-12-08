@@ -1,5 +1,5 @@
 {
-  "_note": "3D 占位角色表。color/height 只是占位外观，不是角色设定。idle 只填写原稿中给出的固定台词。",
+  "_note": "3D 占位角色表。no_portrait=true 的角色（第一章的狗、牛）在 3D 场景中说话，不显示 2D 立绘。color/height 只是占位外观，不是角色设定。idle 只填写原稿中给出的固定台词。",
   "ghost_sound_pattern": "^[啾叽！？～…，、。!?~ ]+$",
   "by_name": {
     "主角": {"id": "player", "color": "#2f3f6a", "height": 1.1},
@@ -10,6 +10,11 @@
     "阎罗王": {"id": "yanluo", "color": "#6a1a14", "height": 1.7},
     "地藏菩萨": {"id": "dizang", "color": "#c9a24a", "height": 1.1, "idle": "地狱不空，誓不成佛"},
     "孟婆": {"id": "mengpo", "color": "#6a6a60", "height": 1.2},
+    "富态男人": {"id": "rich_man", "color": "#8a6a2a", "height": 1.45, "radius": 0.45},
+    "穷苦男人": {"id": "poor_man", "color": "#6a6a5a", "height": 1.5},
+    "狗": {"id": "dog", "color": "#d9a84a", "height": 0.9, "radius": 0.25, "quadruped": true, "no_portrait": true},
+    "牛": {"id": "ox", "color": "#5f6f7a", "height": 1.6, "radius": 0.45, "quadruped": true, "no_portrait": true},
+    "男人": {"id": "man2", "color": "#7a5a3a", "height": 1.5, "radius": 0.4, "_note": "第一章：富态男人第二世发家后的中年男性亡魂，不使用狗的形象"},
     "小丽": {"id": "xiaoli", "color": "#c86a8a", "height": 1.45},
     "天使": {"id": "angel", "color": "#f4f0e0", "height": 1.5},
     "老人": {"id": "elder", "color": "#7a6a5a", "height": 1.4},

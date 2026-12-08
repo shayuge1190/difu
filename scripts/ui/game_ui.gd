@@ -112,9 +112,10 @@ func resolve_line(op: String, step: Dictionary) -> Dictionary:
 	var sid := speaker_id_for(step)
 	var c := StoryData.character_by_id(sid)
 	var ghost := bool(c.get("ghost", false))
+	var no_portrait := bool(c.get("no_portrait", false))
 	var name := String(step.get("name", step.get("who", c.get("name", ""))))
 	var pid := ""
-	if op != "narr" and not ghost and sid != "":
+	if op != "narr" and not ghost and not no_portrait and sid != "":
 		pid = String(step.get("portrait", sid))
 		if pid == "none":
 			pid = ""
@@ -123,7 +124,7 @@ func resolve_line(op: String, step: Dictionary) -> Dictionary:
 		if step.has("expr"):
 			expr_memory[pid] = String(step["expr"])
 		expr = PortraitData.resolve_expr(pid, String(expr_memory.get(pid, "normal")))
-	return {"speaker": sid, "portrait": pid, "expr": expr, "name": name, "ghost": ghost, "op": op}
+	return {"speaker": sid, "portrait": pid, "expr": expr, "name": name, "ghost": ghost, "no_portrait": no_portrait, "op": op}
 
 
 func _show_resolved(r: Dictionary) -> void:

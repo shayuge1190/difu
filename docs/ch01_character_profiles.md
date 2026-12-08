@@ -1,3 +1,5 @@
+> **已被取代（2026-12-02）**：本文件的剧情内容已被 `docs/story/source/difu_story_draft_4.txt` 取代，不再作为当前剧情制作依据，仅保留历史记录。当前第一章整理见 `docs/story/chapters/CH01_NIU_YU_GOU.md`。
+
 # 第一章角色档案（第一周目可公开部分）
 
 > 本文件只包含第一周目可公开的设定，可以作为立绘、CG 与提示词的依据。第二周目才揭示的角色信息在 `docs/second_loop_locked/NG2_CH01_OX_RETURN_TO_HALL_EVENT.md`，本文件不引用。

@@ -41,46 +41,70 @@ func _run() -> void:
 	test_loop_rules()
 	await test_portrait_unit()
 
-	# 一周目：没有轮回点 → 普通结局，不出现隐藏选项
-	GameState.reset_new_game()
-	var r1 := await play_chapter("ch02", [])
-	check_portrait_flow("ch02 一周目")
-	check(r1 == "normal", "ch02 一周目应为普通结局，实际 %s" % r1)
-	check(GameState.loop_points == 0, "ch02 一周目轮回点应保持 0")
-	check(GameState.seen_cg.has("CH02_CG_01_MEMORY") and GameState.seen_cg.has("CH02_CG_02_PRESENT"), "ch02 一周目应看过两段主线 CG")
-	check(not GameState.seen_cg.has("CH02_CG_03_HIDDEN_FUTURE"), "ch02 一周目不应看到隐藏 CG")
-	check(not _log_has("picked:返回轮回殿") and not _log_has("picked:直接回家"), "ch02 一周目不应出现【直接回家】/【返回轮回殿】选项")
-	check_cg_rule("ch02 一周目")
+	check(StoryData.first_playable_chapter() == "ch01", "新游戏从第一章开始")
+	check(StoryData.next_chapter("ch01").get("id") == "ch02", "第一章之后进入第二章")
 
-	# 二周目：持有 3 点，选择【直接回家】→ 普通结局且不扣点
-	_set_loop(2, 3)
-	var r2 := await play_chapter("ch02", ["直接回家"])
-	check(r2 == "normal", "ch02 二周目选【直接回家】应为普通结局")
-	check(GameState.loop_points == 3, "选【直接回家】不应扣点，实际 %d" % GameState.loop_points)
+	await run_loop_suite("ch01", "ch01_ox_past", "退下离开", ["询问青牛的往事"],
+		["CH01_CG_01_HALL", "CH01_CG_02_DOG", "CH01_CG_03_OX", "CH01_CG_04_HUMAN"], "CH01_CG_05_HIDDEN_OX_PAST")
+	check(_overlay_seen, "ch01：第三幕 CG 中由 Godot 叠加显示「阳寿已尽」")
+	var dog := _line_by_speaker("dog")
+	check(not dog.is_empty() and dog.shown == "", "ch01：狗在 3D 场景中说话，不显示立绘")
+	var ox := _line_by_speaker("ox")
+	check(not ox.is_empty() and ox.shown == "", "ch01：牛在 3D 场景中说话，不显示立绘")
+	check(not _line_by_speaker("man2").is_empty(), "ch01：第二世的男人以中年男性亡魂（man2）回到阎罗殿")
 
-	# 二周目：持有 3 点，选择【返回轮回殿】→【映未来】→ 隐藏结局，扣 1 点
-	_set_loop(2, 3)
-	GameState.save_game()
-	var r3 := await play_chapter("ch02", ["老大，那能不能不扣我工资？", "返回轮回殿", "映未来"])
-	check(r3 == "hidden", "ch02 二周目隐藏分支应为隐藏结局，实际 %s" % r3)
-	check_portrait_flow("ch02 隐藏分支")
-	check(GameState.loop_points == 2, "隐藏分支应扣 1 点，剩余 2，实际 %d" % GameState.loop_points)
-	check(GameState.seen_cg.has("CH02_CG_03_HIDDEN_FUTURE"), "应看过隐藏 CG")
-	check_cg_rule("ch02 隐藏分支")
-
-	# 读档：从花点之后保存的检查点继续，再次选择隐藏内容不重复扣点
-	check(GameState.load_game(), "读档成功")
-	check(GameState.loop_points == 2 and GameState.is_unlocked("ch02_future"), "存档中应已记录扣点与解锁")
-	var cp: Dictionary = GameState.checkpoint
-	var r4 := await play_chapter("ch02", ["返回轮回殿", "映未来"], int(cp.get("pc", 0)), cp)
-	check(r4 == "hidden", "读档后隐藏分支仍可进入")
-	check(GameState.loop_points == 2, "读档后再次进入隐藏内容不应重复扣点，实际 %d" % GameState.loop_points)
+	await run_loop_suite("ch02", "ch02_future", "直接回家", ["老大，那能不能不扣我工资？", "返回轮回殿", "映未来"],
+		["CH02_CG_01_MEMORY", "CH02_CG_02_PRESENT"], "CH02_CG_03_HIDDEN_FUTURE")
 
 	print("")
 	print("==== 测试结果：通过 %d 项，失败 %d 项 ====" % [passes, failures.size()])
 	for f in failures:
 		print("  FAIL: " + f)
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+## 每章通用：一周目普通结局 / 二周目不消耗的选项 / 二周目隐藏结局扣 1 点 / 读档后不重复扣点。
+func run_loop_suite(ch: String, unlock_id: String, skip_text: String, hidden_path: Array, normal_cgs: Array, hidden_cg: String) -> void:
+	GameState.reset_new_game()
+	var r1 := await play_chapter(ch, [])
+	check(r1 == "normal", "%s 一周目应为普通结局，实际 %s" % [ch, r1])
+	check(GameState.loop_points == 0, "%s 一周目轮回点保持 0" % ch)
+	for c in normal_cgs:
+		check(GameState.seen_cg.has(c), "%s 一周目播放过 %s" % [ch, c])
+	check(not GameState.seen_cg.has(hidden_cg), "%s 一周目不应看到隐藏 CG" % ch)
+	check(not _log_has("picked:" + skip_text), "%s 一周目不应出现隐藏分支选项" % ch)
+	check_cg_rule("%s 一周目" % ch)
+	check_portrait_flow("%s 一周目" % ch)
+	check(_hidden_text_shown == 0, "%s：待确认内容没有作为对白显示" % ch)
+	var first_lines := _lines.duplicate()
+
+	_set_loop(2, 3)
+	var r2 := await play_chapter(ch, [skip_text])
+	check(r2 == "normal" and GameState.loop_points == 3, "%s 二周目选【%s】为普通结局且不扣点（剩 %d）" % [ch, skip_text, GameState.loop_points])
+
+	_set_loop(2, 3)
+	GameState.save_game()
+	var r3 := await play_chapter(ch, hidden_path)
+	check(r3 == "hidden", "%s 二周目隐藏分支应为隐藏结局，实际 %s" % [ch, r3])
+	check(GameState.loop_points == 2, "%s 隐藏分支扣 1 点，剩余 2，实际 %d" % [ch, GameState.loop_points])
+	check(GameState.seen_cg.has(hidden_cg), "%s 看过隐藏 CG" % ch)
+	check_cg_rule("%s 隐藏分支" % ch)
+	check_portrait_flow("%s 隐藏分支" % ch)
+
+	check(GameState.load_game(), "%s 读档成功" % ch)
+	check(GameState.loop_points == 2 and GameState.is_unlocked(unlock_id), "%s 存档中已记录扣点与解锁" % ch)
+	var cp: Dictionary = GameState.checkpoint
+	var r4 := await play_chapter(ch, hidden_path, int(cp.get("pc", 0)), cp)
+	check(r4 == "hidden", "%s 读档后隐藏分支仍可进入" % ch)
+	check(GameState.loop_points == 2, "%s 读档后再次进入隐藏内容不重复扣点，实际 %d" % [ch, GameState.loop_points])
+	_lines = first_lines
+
+
+func _line_by_speaker(sid: String) -> Dictionary:
+	for e in _lines:
+		if e.speaker == sid:
+			return e
+	return {}
 
 
 func _set_loop(n: int, points: int) -> void:
@@ -103,7 +127,7 @@ func _log_has(prefix: String) -> bool:
 
 # ---- 1. 数据完整性 ----
 
-const KNOWN_OPS := ["say", "think", "narr", "quest", "hint", "scene", "guests", "follow", "unfollow",
+const KNOWN_OPS := ["say", "think", "narr", "quest", "hint", "scene", "guests", "despawn", "follow", "unfollow",
 	"wait_interact", "wait_arrive", "choice", "branch", "goto", "label", "cg", "unlock_location", "wait", "end"]
 
 
@@ -135,6 +159,7 @@ func test_data_integrity() -> void:
 			if not KNOWN_OPS.has(op):
 				check(false, "%s 未知指令 %s" % [where, op])
 				continue
+			check(not String(s.get("text", "")).contains("%￥"), "%s 待确认内容不得写进显示文本" % where)
 			match op:
 				"say", "think":
 					var who := String(s.get("who", ""))
@@ -168,7 +193,7 @@ func test_data_integrity() -> void:
 				"wait_interact", "follow", "unfollow":
 					var aid := String(s.get("target", s.get("id", "")))
 					check(ids.has(aid), "%s 角色不存在 %s" % [where, aid])
-				"guests":
+				"guests", "despawn":
 					for g in s.get("list", []):
 						check(ids.has(g), "%s 角色不存在 %s" % [where, g])
 				"end":
@@ -208,6 +233,7 @@ func play_chapter(chapter_id: String, prefer: Array, pc := 0, restore := {}) -> 
 	_cg_frames = 0
 	_lines = []
 	_portrait_errors = []
+	_hidden_text_shown = 0
 	_last_serial = -1
 	main.runner.event_log = []
 	main.start_chapter(chapter_id, pc, restore)
@@ -219,6 +245,8 @@ func play_chapter(chapter_id: String, prefer: Array, pc := 0, restore := {}) -> 
 			_cg_frames += 1
 			if main.ui.dialogue.is_open or main.ui.choice.is_open or main.player.input_enabled:
 				_cg_violations += 1
+			if main.cg._overlay.text == "阳寿已尽":
+				_overlay_seen = true
 			if main.ui.portraits.is_showing() or (main.ui.portraits.visible and main.ui.portraits.modulate.a > 0.01):
 				_cg_violations += 1
 				_portrait_errors.append("CG 期间立绘可见")
@@ -244,6 +272,8 @@ func play_chapter(chapter_id: String, prefer: Array, pc := 0, restore := {}) -> 
 var _lines: Array = []
 var _portrait_errors: Array = []
 var _last_serial := -1
+var _overlay_seen := false
+var _hidden_text_shown := 0
 
 
 ## 每句对白显示时记录：说话人、立绘层实际显示的立绘与表情，并检查与规则一致。
@@ -256,6 +286,16 @@ func _record_line() -> void:
 	var p: PortraitLayer = ui.portraits
 	var entry := {"speaker": r.speaker, "text": r.text, "op": r.op, "shown": p.shown_portrait, "expr": p.shown_expr, "plate": p.shown_name}
 	_lines.append(entry)
+	if String(r.text).contains("%￥"):
+		_hidden_text_shown += 1
+	if r.get("no_portrait", false):
+		if p.is_showing():
+			_portrait_errors.append("无立绘角色 %s 不应显示立绘" % r.speaker)
+		if not ui.dialogue._name.visible or ui.dialogue._name.text != r.name:
+			_portrait_errors.append("无立绘角色说话时，对话框应显示姓名 %s" % r.name)
+		if not main.actors.has(r.speaker) or not main.actors[r.speaker]._marker.visible:
+			_portrait_errors.append("说话的 3D 动物 %s 头顶没有说话标记" % r.speaker)
+		return
 	if r.op == "narr" or r.ghost:
 		if p.is_showing():
 			_portrait_errors.append("旁白/幽灵台词不应显示立绘：%s" % r.text)
@@ -296,7 +336,7 @@ func check_portrait_flow(label: String) -> void:
 		if e.shown != "":
 			prev = e.shown
 	check(switches >= 5, "%s：说话人切换时立绘切换（%d 次）" % [label, switches])
-	if label == "ch02 一周目":
+	if label.begins_with("ch02 一周目"):
 		check(_line("地府还招童工").get("expr") == "surprised", "表情持续：小丽上一句设为 surprised，下一句未指定时保持")
 		check(_line("等等！我攒了一大堆").get("expr") == "normal", "表情重置：中间恢复自由操作后，小丽表情回到 normal")
 		check(_line("我听见了！").get("expr") == "angry", "判官生气表情")

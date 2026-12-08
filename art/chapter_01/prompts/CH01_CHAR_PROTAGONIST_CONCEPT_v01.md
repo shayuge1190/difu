@@ -1,3 +1,5 @@
+> **历史记录（2026-12-02）**：本文件写于第一章新原稿 `difu_story_draft_4.txt` 之前。剧情相关内容已被取代；美术提示词与资产规划需要按新原稿重新核对，核对结果见 `art/chapter_01/reports/DRAFT4_REVIEW.md`。标为"不得沿用"的内容不能直接用于制作。
+
 # CH01_CHAR_PROTAGONIST_CONCEPT_v01 · 主角实习小鬼差 Q 版 3D 概念
 
 - 状态：待生成

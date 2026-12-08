@@ -283,6 +283,15 @@ func set_guests(list: Array, at: Array = []) -> void:
 		guest_ids.append(id)
 
 
+## 剧情中角色离开当前场景（例如走上奈何桥）。
+func despawn_actor(id: String) -> void:
+	followers.erase(id)
+	guest_ids.erase(id)
+	if actors.has(id):
+		actors[id].queue_free()
+		actors.erase(id)
+
+
 func add_follower(id: String) -> void:
 	if not followers.has(id):
 		followers.append(id)
@@ -399,7 +408,6 @@ func show_title() -> void:
 func _new_game() -> void:
 	GameState.reset_new_game()
 	var first := StoryData.first_playable_chapter()
-	await ui.dialogue.show_line("", "第一章《牛与狗》尚未录入，开发版从第二章开始。", "narr")
 	GameState.set_checkpoint({"chapter": first, "pc": 0})
 	start_chapter(first)
 

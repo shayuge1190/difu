@@ -13,6 +13,8 @@ extends CanvasLayer
 ##   frames 序列帧路径数组（可选），配合 fps。
 ##   video  res:// 路径的 .ogv 视频（可选）。
 ##   lines  [{who, text}] CG 内字幕。
+##   overlay 由 Godot 叠加在画面上的文字（例如「阳寿已尽」），不画进 CG 图片。
+##   art_note 美术制作说明（只给美术看，游戏不显示）。
 
 signal finished(cg_id: String)
 
@@ -27,6 +29,7 @@ var _video: VideoStreamPlayer
 var _desc: Label
 var _subtitle: Label
 var _badge: Label
+var _overlay: Label
 var _fade: ColorRect
 
 
@@ -81,6 +84,16 @@ func _ready() -> void:
 	_subtitle.add_theme_constant_override("outline_size", 8)
 	_root.add_child(_subtitle)
 
+	_overlay = Label.new()
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_overlay.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_overlay.add_theme_font_size_override("font_size", 64)
+	_overlay.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8))
+	_overlay.add_theme_color_override("font_outline_color", Color.BLACK)
+	_overlay.add_theme_constant_override("outline_size", 10)
+	_root.add_child(_overlay)
+
 	_badge = Label.new()
 	_badge.position = Vector2(32, 24)
 	_badge.add_theme_font_size_override("font_size", 22)
@@ -132,6 +145,7 @@ func play(data: Dictionary, cg_id: String, before_reveal: Callable = Callable())
 		if i < shots.size() - 1:
 			await _tween_fade(1.0, 0.3)
 	await _tween_fade(1.0, 0.5)
+	_overlay.text = ""
 	if before_reveal.is_valid():
 		await before_reveal.call()
 	visible = false
@@ -156,6 +170,9 @@ func _show_shot(shot: Dictionary, data: Dictionary, i: int, total: int, placehol
 	_bg.color = tint.darkened(0.2 + 0.05 * (i % 3))
 	_desc.text = String(shot.get("desc", "")) if _image.texture == null else ""
 	_subtitle.text = ""
+	_overlay.text = String(shot.get("overlay", ""))
+	if _overlay.text != "":
+		_desc.text = ""
 	if placeholder:
 		_badge.text = "〔占位 CG，非正式美术〕 %s · %s · 镜头 %d / %d" % [current_id, data.get("title", ""), i + 1, total]
 	else:
