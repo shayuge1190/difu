@@ -53,6 +53,31 @@ static func create(id: String) -> ActorPlaceholder:
 	return a
 
 
+var _bubble: Label3D
+
+
+## 头顶气泡（两只幽灵的叫声）。text 为空时隐藏。
+func show_bubble(text: String) -> void:
+	if _bubble == null:
+		_bubble = Label3D.new()
+		_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_bubble.font_size = 40
+		_bubble.pixel_size = 0.006
+		_bubble.outline_size = 10
+		_bubble.modulate = Color(0.15, 0.15, 0.2)
+		_bubble.outline_modulate = Color(1, 1, 1)
+		_bubble.no_depth_test = true
+		var h := (get_child(0).mesh as CapsuleMesh).height
+		_bubble.position.y = h + 0.75
+		add_child(_bubble)
+	_bubble.text = ("（%s）" % text) if text != "" else ""
+	_bubble.visible = text != ""
+
+
+func bubble_text() -> String:
+	return "" if _bubble == null or not _bubble.visible else _bubble.text
+
+
 func set_speaking(v: bool) -> void:
 	_marker.visible = v
 

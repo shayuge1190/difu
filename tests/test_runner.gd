@@ -48,9 +48,11 @@ func _run() -> void:
 		["CH01_CG_01_HALL", "CH01_CG_02_DOG", "CH01_CG_03_OX", "CH01_CG_04_HUMAN"], "CH01_CG_05_HIDDEN_OX_PAST")
 	check(_overlay_seen, "ch01：第三幕 CG 中由 Godot 叠加显示「阳寿已尽」")
 	var dog := _line_by_speaker("dog")
-	check(not dog.is_empty() and dog.shown == "", "ch01：狗在 3D 场景中说话，不显示立绘")
+	check(not dog.is_empty() and dog.shown == "dog", "ch01：狗说话时显示狗的立绘")
 	var ox := _line_by_speaker("ox")
-	check(not ox.is_empty() and ox.shown == "", "ch01：牛在 3D 场景中说话，不显示立绘")
+	check(not ox.is_empty() and ox.shown == "ox", "ch01：牛说话时显示牛的立绘")
+	var m2 := _line_by_speaker("man2")
+	check(not m2.is_empty() and m2.shown == "man2", "ch01：第二世的男人说话时显示立绘")
 	check(not _line_by_speaker("man2").is_empty(), "ch01：第二世的男人以中年男性亡魂（man2）回到阎罗殿")
 	# UI 样板（第一章）：阎罗殿报到对白中主角与判官交替说话，立绘同步切换
 	var sample: Array = []
@@ -181,7 +183,6 @@ func test_data_integrity() -> void:
 					check(by_name.has(who), "%s 说话人未登记：%s" % [where, who])
 					if by_name.get(who, {}).get("ghost", false):
 						check(ghost_re.search(String(s.get("text", ""))) != null, "%s 幽灵只能发出叫声：%s" % [where, s.get("text")])
-						check(not s.has("portrait") and not s.has("expr"), "%s 幽灵不能设置立绘或表情" % where)
 					if s.has("expr"):
 						var pid := String(s.get("portrait", GameUI.speaker_id_for(s)))
 						check(PortraitData.expressions(pid).has(s["expr"]), "%s 表情 %s 未在立绘表 %s 中登记" % [where, s["expr"], pid])
@@ -313,12 +314,17 @@ func _record_line() -> void:
 		if not main.actors.has(r.speaker) or not main.actors[r.speaker]._marker.visible:
 			_portrait_errors.append("说话的 3D 动物 %s 头顶没有说话标记" % r.speaker)
 		return
-	if r.op == "narr" or r.ghost:
+	if r.op == "narr":
 		if p.is_showing():
-			_portrait_errors.append("旁白/幽灵台词不应显示立绘：%s" % r.text)
-		if r.ghost and ui.dialogue._name.text != "幽灵":
-			_portrait_errors.append("幽灵叫声的对话框姓名应为“幽灵”")
+			_portrait_errors.append("旁白不应显示立绘：%s" % r.text)
 		return
+	if r.ghost:
+		var bubbles := 0
+		for g in main.ghosts:
+			if g.bubble_text() == "（%s）" % r.text:
+				bubbles += 1
+		if bubbles != (2 if r.speaker == "ghosts" else 1):
+			_portrait_errors.append("幽灵叫声「%s」头顶气泡数量不对：%d" % [r.text, bubbles])
 	if p.shown_portrait != r.speaker:
 		_portrait_errors.append("立绘未同步切换到说话人 %s（显示 %s）：%s" % [r.speaker, p.shown_portrait, r.text])
 	if p.shown_expr != r.expr:
@@ -329,7 +335,9 @@ func _record_line() -> void:
 		_portrait_errors.append("有立绘时对话框内不应重复显示姓名")
 	_check_talk_camera(r)
 	var marker_ok := false
-	if r.speaker == "player":
+	if r.ghost:
+		marker_ok = main.ghosts.all(func(g): return g._marker.visible == (r.speaker == "ghosts" or r.speaker == g.actor_id))
+	elif r.speaker == "player":
 		marker_ok = main.player.visual._marker.visible
 	elif main.actors.has(r.speaker):
 		marker_ok = main.actors[r.speaker]._marker.visible
@@ -391,7 +399,7 @@ func check_portrait_flow(label: String) -> void:
 		check(_line("唉，你说这叫什么离谱事").get("plate") == "主角", "姓名牌显示主角")
 		check(_line("要是她肯投胎").get("plate") == "主角（内心）", "内心独白姓名牌显示“主角（内心）”")
 		var ghost := _line("啾啾")
-		check(not ghost.is_empty() and ghost.shown == "", "幽灵叫声不显示立绘")
+		check(not ghost.is_empty() and ghost.shown == "ghosts" and ghost.plate == "幽灵", "幽灵叫声显示幽灵立绘与姓名牌")
 
 
 

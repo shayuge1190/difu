@@ -88,6 +88,7 @@ func _process(delta: float) -> void:
 	if free and not player.input_enabled:
 		ui.end_conversation()
 		set_speaker_marker("")
+		set_ghost_bubbles("", "")
 		talk_partner = ""
 	player.input_enabled = free
 	_update_followers(delta)
@@ -168,6 +169,8 @@ func present_line(op: String, step: Dictionary) -> void:
 	if sid != "" and sid != "player" and actors.has(sid):
 		talk_partner = sid
 	set_speaker_marker(sid)
+	var is_ghost := bool(StoryData.character_by_id(sid).get("ghost", false))
+	set_ghost_bubbles(sid if is_ghost else "", String(step.get("text", "")) if is_ghost else "")
 	await ui.present_line(op, step)
 
 
@@ -178,6 +181,12 @@ func set_speaker_marker(id: String) -> void:
 	player.visual.set_speaking(id == "player")
 	for g in ghosts:
 		g.set_speaking(id == "ghosts" or id == g.actor_id)
+
+
+## 幽灵叫声：在发声的幽灵头顶显示气泡（speaker = ghosts 时两只都显示）。
+func set_ghost_bubbles(id: String, text: String) -> void:
+	for g in ghosts:
+		g.show_bubble(text if (id == "ghosts" or id == g.actor_id) else "")
 
 
 func _update_followers(delta: float) -> void:
@@ -369,6 +378,7 @@ func play_cg(cg_id: String, return_scene: String = "") -> void:
 	# CG 期间不显示任何对话 UI 与立绘
 	ui.portraits.hide_portrait(true)
 	set_speaker_marker("")
+	set_ghost_bubbles("", "")
 	ui.set_hud_visible(false)
 	var before := Callable()
 	if return_scene != "":

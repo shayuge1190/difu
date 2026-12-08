@@ -115,7 +115,7 @@ func resolve_line(op: String, step: Dictionary) -> Dictionary:
 	var no_portrait := bool(c.get("no_portrait", false))
 	var name := String(step.get("name", step.get("who", c.get("name", ""))))
 	var pid := ""
-	if op != "narr" and not ghost and not no_portrait and sid != "":
+	if op != "narr" and not no_portrait and sid != "":
 		pid = String(step.get("portrait", sid))
 		if pid == "none":
 			pid = ""
