@@ -399,7 +399,7 @@ func show_title() -> void:
 func _new_game() -> void:
 	GameState.reset_new_game()
 	var first := StoryData.first_playable_chapter()
-	await ui.dialogue.show_line("", "第一章《牛与狗》原稿尚未提供，开发版从第二章开始。", "narr")
+	await ui.dialogue.show_line("", "第一章《牛与狗》尚未录入，开发版从第二章开始。", "narr")
 	GameState.set_checkpoint({"chapter": first, "pc": 0})
 	start_chapter(first)
 

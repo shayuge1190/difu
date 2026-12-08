@@ -1,7 +1,7 @@
 {
   "_note": "章节顺序与开发状态。status: missing=原稿缺失 / playable=可玩 / planned=尚未录入脚本。章节名均为暂定名，见 docs/story/OPEN_QUESTIONS.md A7。",
   "chapters": [
-    {"id": "ch01", "label": "第一章", "title": "牛与狗", "title_status": "暂定名", "status": "missing"},
+    {"id": "ch01", "label": "第一章", "title": "牛与狗", "title_status": "暂定名", "status": "planned", "source": "difu_story_draft_4.txt"},
     {"id": "ch02", "label": "第二章", "title": "小丽", "title_status": "暂定名", "status": "playable"},
     {"id": "ch03", "label": "第三章", "title": "天使与导盲犬", "title_status": "暂定名", "status": "planned"},
     {"id": "ch04", "label": "第四章", "title": "小溪", "title_status": "暂定名", "status": "planned"},
