@@ -15,11 +15,15 @@ var _shown := 0.0
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	# 底部偏左：x 120～1260（1920×1080 基准），右侧留给立绘（从 x = 1280 开始）
+	anchor_left = 0.0
+	anchor_right = 0.0
+	anchor_top = 1.0
+	anchor_bottom = 1.0
+	offset_left = 120
+	offset_right = 1260
 	offset_top = -260
 	offset_bottom = -30
-	offset_left = 160
-	offset_right = -160
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.07, 0.06, 0.1, 0.88)
 	style.border_color = Color(0.75, 0.55, 0.3)
@@ -51,7 +55,9 @@ func _ready() -> void:
 
 
 ## style：say 对白 / think 内心独白 / narr 旁白
-func show_line(who: String, text: String, style: String = "say") -> void:
+## has_portrait：有立绘时姓名显示在立绘的姓名牌上，对话框内不再重复显示。
+func show_line(who: String, text: String, style: String = "say", has_portrait := false) -> void:
+	_name.visible = not has_portrait
 	match style:
 		"think":
 			_name.text = "%s（内心）" % who

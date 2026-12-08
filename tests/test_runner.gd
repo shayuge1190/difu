@@ -36,12 +36,15 @@ func _run() -> void:
 	main.runner.chapter_finished.connect(_on_finished)
 	main.ui.dialogue.instant = true
 
+	main.ui.portraits.time_scale = 200.0
 	test_data_integrity()
 	test_loop_rules()
+	await test_portrait_unit()
 
 	# 一周目：没有轮回点 → 普通结局，不出现隐藏选项
 	GameState.reset_new_game()
 	var r1 := await play_chapter("ch02", [])
+	check_portrait_flow("ch02 一周目")
 	check(r1 == "normal", "ch02 一周目应为普通结局，实际 %s" % r1)
 	check(GameState.loop_points == 0, "ch02 一周目轮回点应保持 0")
 	check(GameState.seen_cg.has("CH02_CG_01_MEMORY") and GameState.seen_cg.has("CH02_CG_02_PRESENT"), "ch02 一周目应看过两段主线 CG")
@@ -60,6 +63,7 @@ func _run() -> void:
 	GameState.save_game()
 	var r3 := await play_chapter("ch02", ["老大，那能不能不扣我工资？", "返回轮回殿", "映未来"])
 	check(r3 == "hidden", "ch02 二周目隐藏分支应为隐藏结局，实际 %s" % r3)
+	check_portrait_flow("ch02 隐藏分支")
 	check(GameState.loop_points == 2, "隐藏分支应扣 1 点，剩余 2，实际 %d" % GameState.loop_points)
 	check(GameState.seen_cg.has("CH02_CG_03_HIDDEN_FUTURE"), "应看过隐藏 CG")
 	check_cg_rule("ch02 隐藏分支")
@@ -137,6 +141,10 @@ func test_data_integrity() -> void:
 					check(by_name.has(who), "%s 说话人未登记：%s" % [where, who])
 					if by_name.get(who, {}).get("ghost", false):
 						check(ghost_re.search(String(s.get("text", ""))) != null, "%s 幽灵只能发出叫声：%s" % [where, s.get("text")])
+						check(not s.has("portrait") and not s.has("expr"), "%s 幽灵不能设置立绘或表情" % where)
+					if s.has("expr"):
+						var pid := String(s.get("portrait", GameUI.speaker_id_for(s)))
+						check(PortraitData.expressions(pid).has(s["expr"]), "%s 表情 %s 未在立绘表 %s 中登记" % [where, s["expr"], pid])
 				"goto":
 					check(labels.has(s.get("label")), "%s 标签不存在 %s" % [where, s.get("label")])
 				"branch":
@@ -144,6 +152,8 @@ func test_data_integrity() -> void:
 				"choice":
 					var opts: Array = s.get("options", [])
 					check(opts.size() > 0, "%s 选项为空" % where)
+					if s.has("speaker"):
+						check(PortraitData.has_portrait(String(s["speaker"])), "%s 选项说话人 %s 没有立绘登记" % [where, s["speaker"]])
 					for o in opts:
 						if o.has("goto"):
 							check(labels.has(o["goto"]), "%s 选项标签不存在 %s" % [where, o["goto"]])
@@ -196,6 +206,9 @@ func play_chapter(chapter_id: String, prefer: Array, pc := 0, restore := {}) -> 
 	_ending = ""
 	_cg_violations = 0
 	_cg_frames = 0
+	_lines = []
+	_portrait_errors = []
+	_last_serial = -1
 	main.runner.event_log = []
 	main.start_chapter(chapter_id, pc, restore)
 	var frames := 0
@@ -206,8 +219,14 @@ func play_chapter(chapter_id: String, prefer: Array, pc := 0, restore := {}) -> 
 			_cg_frames += 1
 			if main.ui.dialogue.is_open or main.ui.choice.is_open or main.player.input_enabled:
 				_cg_violations += 1
+			if main.ui.portraits.is_showing() or (main.ui.portraits.visible and main.ui.portraits.modulate.a > 0.01):
+				_cg_violations += 1
+				_portrait_errors.append("CG 期间立绘可见")
 			continue
+		if main.player.input_enabled and main.ui.portraits.is_showing():
+			_portrait_errors.append("自由探索时立绘仍显示")
 		if main.ui.dialogue.is_open:
+			_record_line()
 			main.ui.dialogue.advance()
 		elif main.ui.choice.is_open:
 			_pick(prefer)
@@ -218,6 +237,115 @@ func play_chapter(chapter_id: String, prefer: Array, pc := 0, restore := {}) -> 
 	check(_done, "%s 在帧数上限内结束（实际 %d 帧）" % [chapter_id, frames])
 	await _check_ghosts()
 	return _ending
+
+
+# ---- 对话立绘 ----
+
+var _lines: Array = []
+var _portrait_errors: Array = []
+var _last_serial := -1
+
+
+## 每句对白显示时记录：说话人、立绘层实际显示的立绘与表情，并检查与规则一致。
+func _record_line() -> void:
+	var ui = main.ui
+	if ui.line_serial == _last_serial:
+		return
+	_last_serial = ui.line_serial
+	var r: Dictionary = ui.last_line
+	var p: PortraitLayer = ui.portraits
+	var entry := {"speaker": r.speaker, "text": r.text, "op": r.op, "shown": p.shown_portrait, "expr": p.shown_expr, "plate": p.shown_name}
+	_lines.append(entry)
+	if r.op == "narr" or r.ghost:
+		if p.is_showing():
+			_portrait_errors.append("旁白/幽灵台词不应显示立绘：%s" % r.text)
+		if r.ghost and ui.dialogue._name.text != "幽灵":
+			_portrait_errors.append("幽灵叫声的对话框姓名应为“幽灵”")
+		return
+	if p.shown_portrait != r.speaker:
+		_portrait_errors.append("立绘未同步切换到说话人 %s（显示 %s）：%s" % [r.speaker, p.shown_portrait, r.text])
+	if p.shown_expr != r.expr:
+		_portrait_errors.append("表情不一致：%s" % r.text)
+	if not p.is_placeholder:
+		_portrait_errors.append("开发版不应出现未登记的正式立绘：%s" % r.speaker)
+	if ui.dialogue._name.visible:
+		_portrait_errors.append("有立绘时对话框内不应重复显示姓名")
+	var marker_ok := false
+	if r.speaker == "player":
+		marker_ok = main.player.visual._marker.visible
+	elif main.actors.has(r.speaker):
+		marker_ok = main.actors[r.speaker]._marker.visible
+	if not marker_ok:
+		_portrait_errors.append("说话的 3D 角色 %s 头顶没有说话标记" % r.speaker)
+
+
+func _line(text_prefix: String) -> Dictionary:
+	for e in _lines:
+		if String(e.text).begins_with(text_prefix):
+			return e
+	return {}
+
+
+func check_portrait_flow(label: String) -> void:
+	check(_portrait_errors.is_empty(), "%s：立绘规则 %d 处违反，例如 %s" % [label, _portrait_errors.size(), _portrait_errors.slice(0, 3)])
+	var switches := 0
+	var prev := ""
+	for e in _lines:
+		if e.shown != "" and e.shown != prev:
+			switches += 1
+		if e.shown != "":
+			prev = e.shown
+	check(switches >= 5, "%s：说话人切换时立绘切换（%d 次）" % [label, switches])
+	if label == "ch02 一周目":
+		check(_line("地府还招童工").get("expr") == "surprised", "表情持续：小丽上一句设为 surprised，下一句未指定时保持")
+		check(_line("等等！我攒了一大堆").get("expr") == "normal", "表情重置：中间恢复自由操作后，小丽表情回到 normal")
+		check(_line("我听见了！").get("expr") == "angry", "判官生气表情")
+		check(_line("唉，你说这叫什么离谱事").get("plate") == "主角", "姓名牌显示主角")
+		check(_line("要是她肯投胎").get("plate") == "主角（内心）", "内心独白姓名牌显示“主角（内心）”")
+		var ghost := _line("啾啾")
+		check(not ghost.is_empty() and ghost.shown == "", "幽灵叫声不显示立绘")
+		var speakers := {}
+		for e in _lines:
+			speakers[e.shown] = true
+		check(speakers.has("player") and speakers.has("judge") and speakers.has("xiaoli"), "UI 样板：主角、判官、小丽的立绘都出现过")
+
+
+func test_portrait_unit() -> void:
+	var ui = main.ui
+	var p: PortraitLayer = ui.portraits
+	check(PortraitData.resolve_expr("judge", "sad") == "normal", "未登记的表情退回 normal")
+	check(PortraitData.resolve_expr("xiaoli", "sad") == "sad", "已登记的表情可用")
+	# 布局：立绘 600×900 贴屏幕右下，右边距 40；对话框在底部偏左，二者不重叠
+	ui.present_line("say", {"speaker": "judge", "text": "布局测试"})
+	await get_tree().process_frame
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var fr: Rect2 = p.frame.get_global_rect()
+	var dr: Rect2 = ui.dialogue.get_global_rect()
+	check(fr.size.is_equal_approx(Vector2(600, 900)), "立绘显示尺寸 600×900（实际 %s）" % fr.size)
+	check(is_equal_approx(fr.end.x, vp.x - 40) and is_equal_approx(fr.end.y, vp.y), "立绘贴右下角，右边距 40（实际 %s，屏幕 %s）" % [fr, vp])
+	check(not fr.intersects(dr), "对话框与立绘不重叠（对话框 %s，立绘 %s）" % [dr, fr])
+	check(dr.position.x < vp.x / 2, "对话框位于底部偏左")
+	ui.dialogue.advance()
+	# 正式立绘贴图：1200×1800 画布按统一规则缩放到 600×900
+	var img := Image.create(1200, 1800, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.2, 0.6, 0.9, 1.0))
+	var path := GameState.save_path.get_base_dir().path_join("portrait_test.png")
+	img.save_png(path)
+	PortraitData.overrides["player"] = {"normal": path}
+	ui.present_line("say", {"speaker": "player", "text": "贴图测试"})
+	check(not p.is_placeholder and p._image.texture != null, "有立绘文件时显示贴图而不是占位卡")
+	check(p._image.texture.get_size() == Vector2(1200, 1800), "贴图画布 1200×1800")
+	ui.dialogue.advance()
+	ui.present_line("say", {"speaker": "player", "expr": "sad", "text": "缺少 sad 文件时用 normal 文件"})
+	check(not p.is_placeholder and p.shown_expr == "sad", "表情文件缺失时退回 normal 文件")
+	ui.dialogue.advance()
+	PortraitData.overrides.clear()
+	# 旁白隐藏立绘
+	ui.present_line("narr", {"text": "旁白测试"})
+	check(not p.is_showing(), "旁白隐藏立绘")
+	ui.dialogue.advance()
+	ui.end_conversation()
+	check(ui.expr_memory.is_empty() and not p.is_showing(), "对话结束：立绘退场、表情重置")
 
 
 func _walk_and_interact(target: String) -> void:

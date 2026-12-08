@@ -150,9 +150,8 @@ func _exec(s: Dictionary, this_pc: int) -> void:
 	var op := String(s.get("op", ""))
 	match op:
 		"say", "think", "narr":
-			var who := String(s.get("who", ""))
-			log_event("%s:%s" % [op, who])
-			await main.ui.dialogue.show_line(who, String(s.get("text", "")), op)
+			log_event("%s:%s" % [op, String(s.get("who", s.get("speaker", "")))])
+			await main.present_line(op, s)
 		"quest":
 			current_quest = String(s.get("text", ""))
 			main.ui.set_quest(current_quest)
@@ -198,6 +197,7 @@ func _exec(s: Dictionary, this_pc: int) -> void:
 				texts.append(option_label(o))
 				disabled.append(bool(o.get("disabled", false)))
 			log_event("choice:%d" % opts.size())
+			main.ui.present_choice_speaker(s)
 			var idx: int = await main.ui.choice.ask(texts, disabled)
 			var picked: Dictionary = opts[idx]
 			log_event("picked:" + String(picked.get("text", "")))

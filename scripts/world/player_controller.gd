@@ -6,6 +6,7 @@ const SPEED := 4.5
 const GRAVITY := 20.0
 
 var input_enabled := false
+var visual: ActorPlaceholder
 
 
 func _ready() -> void:
@@ -16,8 +17,8 @@ func _ready() -> void:
 	shape.shape = cap
 	shape.position.y = 0.55
 	add_child(shape)
-	var vis := ActorPlaceholder.create("player")
-	add_child(vis)
+	visual = ActorPlaceholder.create("player")
+	add_child(visual)
 
 
 func _physics_process(delta: float) -> void:

@@ -34,29 +34,29 @@ func _ready() -> void:
 	layer = 50
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_root)
 
 	_bg = ColorRect.new()
 	_bg.color = Color(0.05, 0.05, 0.08)
-	_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(_bg)
 
 	_image = TextureRect.new()
-	_image.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_root.add_child(_image)
 
 	_video = VideoStreamPlayer.new()
-	_video.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_video.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_video.expand = true
 	_video.visible = false
 	_root.add_child(_video)
 
 	_desc = Label.new()
-	_desc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_desc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_desc.offset_left = 240
 	_desc.offset_right = -240
 	_desc.offset_top = 160
@@ -89,7 +89,7 @@ func _ready() -> void:
 
 	_fade = ColorRect.new()
 	_fade.color = Color.BLACK
-	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_fade)
 

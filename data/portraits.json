@@ -1,0 +1,21 @@
+{
+  "_note": "对话立绘表。规范见 docs/production/PORTRAIT_ART_SPEC.md。路径为空 = 尚无作者验收的立绘，开发版显示占位卡。只填写 art/portraits/<id>/approved/ 中的文件。表情列表按规范第 3 节建议，待作者确认。",
+  "canvas": [1200, 1800],
+  "display_height": 900,
+  "right_margin": 40,
+  "portraits": {
+    "player":   {"expressions": {"normal": "", "smile": "", "sad": "", "surprised": "", "angry": ""}},
+    "judge":    {"expressions": {"normal": "", "angry": "", "smile": ""}},
+    "xiaoli":   {"expressions": {"normal": "", "surprised": "", "sad": "", "smile": ""}},
+    "yanluo":   {"expressions": {"normal": ""}},
+    "dizang":   {"expressions": {"normal": ""}},
+    "mengpo":   {"expressions": {"normal": "", "smile": ""}},
+    "angel":    {"expressions": {"normal": "", "smile": "", "surprised": ""}},
+    "elder":    {"expressions": {"normal": "", "smile": "", "sad": ""}},
+    "xiaoxi":   {"expressions": {"normal": "", "smile": "", "sad": ""}},
+    "ali":      {"expressions": {"normal": "", "surprised": "", "sad": ""}},
+    "xiaomei":  {"expressions": {"normal": "", "surprised": "", "sad": ""}},
+    "chenjian": {"expressions": {"normal": "", "sad": "", "angry": ""}},
+    "grandma":  {"expressions": {"normal": "", "angry": "", "smile": "", "sad": ""}}
+  }
+}

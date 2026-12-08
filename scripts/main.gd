@@ -85,6 +85,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var free := runner.is_free_roam() and not ui.is_modal_open() and not cg.playing and not in_title and not transitioning
+	if free and not player.input_enabled:
+		ui.end_conversation()
+		set_speaker_marker("")
 	player.input_enabled = free
 	_update_followers(delta)
 	_update_camera(delta)
@@ -103,10 +106,33 @@ func _unhandled_input(event: InputEvent) -> void:
 		interact(_nearest)
 
 
+## 对话时镜头整体右移约 2 m，让对话双方的 3D 角色落在画面左侧，不被右侧立绘挡住。
+const TALK_CAMERA_SHIFT := Vector3(2.0, 0, 0)
+var _cam_shift := Vector3.ZERO
+
+
 func _update_camera(delta: float) -> void:
-	var target := player.global_position + Vector3(0, 7.5, 8.5)
+	var talking := ui.portraits.is_showing() or ui.dialogue.is_open
+	_cam_shift = _cam_shift.lerp(TALK_CAMERA_SHIFT if talking else Vector3.ZERO, clampf(delta * 4.0, 0, 1))
+	var target := player.global_position + Vector3(0, 7.5, 8.5) + _cam_shift
 	camera.global_position = camera.global_position.lerp(target, clampf(delta * 6.0, 0, 1))
-	camera.look_at(player.global_position + Vector3(0, 0.8, 0))
+	camera.look_at(player.global_position + Vector3(0, 0.8, 0) + _cam_shift)
+
+
+# ---- 对白（通用对话系统入口）----
+
+func present_line(op: String, step: Dictionary) -> void:
+	set_speaker_marker("" if op == "narr" else GameUI.speaker_id_for(step))
+	await ui.present_line(op, step)
+
+
+## 说话的 3D 角色头顶显示 ▼ 标记。
+func set_speaker_marker(id: String) -> void:
+	for a in actors.values():
+		a.set_speaking(a.actor_id == id)
+	player.visual.set_speaking(id == "player")
+	for g in ghosts:
+		g.set_speaking(id == "ghosts" or id == g.actor_id)
 
 
 func _update_followers(delta: float) -> void:
@@ -156,7 +182,7 @@ func interact(id: String) -> void:
 		return
 	var idle := String(StoryData.character_by_id(id).get("idle", ""))
 	if idle != "":
-		await ui.dialogue.show_line(actors[id].display_name, idle, "say")
+		await present_line("say", {"speaker": id, "text": idle})
 
 
 # ---- 地点与角色 ----
@@ -279,6 +305,9 @@ func play_cg(cg_id: String, return_scene: String = "") -> void:
 		push_error("CG 目录中没有：%s" % cg_id)
 		return
 	runner.log_event("cg_start:" + cg_id)
+	# CG 期间不显示任何对话 UI 与立绘
+	ui.portraits.hide_portrait(true)
+	set_speaker_marker("")
 	ui.set_hud_visible(false)
 	var before := Callable()
 	if return_scene != "":
@@ -347,6 +376,7 @@ func _on_chapter_finished(chapter_id: String, ending: String) -> void:
 func show_title() -> void:
 	in_title = true
 	runner.stop()
+	ui.end_conversation()
 	ui.set_hud_visible(false)
 	if current_location == "":
 		change_location("home")

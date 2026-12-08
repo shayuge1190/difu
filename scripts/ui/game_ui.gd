@@ -4,6 +4,12 @@ extends CanvasLayer
 
 var dialogue: DialogueBox
 var choice: ChoiceBox
+var portraits: PortraitLayer
+## 每个立绘当前的表情（表情对角色持续有效，一段对话结束时清空）
+var expr_memory := {}
+## 最近一句对白的解析结果（供测试检查）
+var last_line := {}
+var line_serial := 0
 var quest_label: Label
 var status_label: Label
 var prompt_label: Label
@@ -15,7 +21,7 @@ var fade: ColorRect
 func _ready() -> void:
 	layer = 10
 	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
@@ -41,6 +47,8 @@ func _ready() -> void:
 	notice_label.text = "原型版本：角色、场景均为占位资源，非正式美术"
 	root.add_child(notice_label)
 
+	portraits = PortraitLayer.new()
+	root.add_child(portraits)
 	dialogue = DialogueBox.new()
 	root.add_child(dialogue)
 	choice = ChoiceBox.new()
@@ -48,7 +56,7 @@ func _ready() -> void:
 
 	fade = ColorRect.new()
 	fade.color = Color.BLACK
-	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade.modulate.a = 0.0
 	root.add_child(fade)
@@ -89,6 +97,65 @@ func set_hud_visible(v: bool) -> void:
 	status_label.visible = v
 	hint_label.visible = v
 	prompt_label.visible = v
+
+
+# ---- 通用对白与立绘（UI_SPEC.md 第 3 节）----
+
+static func speaker_id_for(step: Dictionary) -> String:
+	if step.has("speaker"):
+		return String(step["speaker"])
+	return String(StoryData.character_by_name(String(step.get("who", ""))).get("id", ""))
+
+
+## 解析一句对白应显示的立绘与表情。旁白、幽灵、portrait = "none" 不显示立绘。
+func resolve_line(op: String, step: Dictionary) -> Dictionary:
+	var sid := speaker_id_for(step)
+	var c := StoryData.character_by_id(sid)
+	var ghost := bool(c.get("ghost", false))
+	var name := String(step.get("name", step.get("who", c.get("name", ""))))
+	var pid := ""
+	if op != "narr" and not ghost and sid != "":
+		pid = String(step.get("portrait", sid))
+		if pid == "none":
+			pid = ""
+	var expr := ""
+	if pid != "":
+		if step.has("expr"):
+			expr_memory[pid] = String(step["expr"])
+		expr = PortraitData.resolve_expr(pid, String(expr_memory.get(pid, "normal")))
+	return {"speaker": sid, "portrait": pid, "expr": expr, "name": name, "ghost": ghost, "op": op}
+
+
+func _show_resolved(r: Dictionary) -> void:
+	if r.portrait == "":
+		portraits.hide_portrait()
+		return
+	var plate: String = r.name + ("（内心）" if r.op == "think" else "")
+	var color := Color.from_string(String(StoryData.character_by_id(r.speaker).get("color", "#666666")), Color.GRAY)
+	portraits.show_portrait(r.portrait, r.expr, plate, PortraitData.texture(r.portrait, r.expr), color)
+
+
+func present_line(op: String, step: Dictionary) -> void:
+	var r := resolve_line(op, step)
+	r["text"] = String(step.get("text", ""))
+	last_line = r
+	line_serial += 1
+	_show_resolved(r)
+	await dialogue.show_line(r.name, r.text, op, r.portrait != "")
+
+
+## 选项显示时的立绘：choice 写了 speaker 才显示（如主角自己的台词选项），否则隐藏。
+func present_choice_speaker(step: Dictionary) -> void:
+	if step.has("speaker"):
+		_show_resolved(resolve_line("say", step))
+	else:
+		portraits.hide_portrait()
+
+
+## 一段对话结束（玩家恢复自由操作）：立绘退场、表情重置。
+func end_conversation() -> void:
+	portraits.hide_portrait()
+	expr_memory.clear()
 
 
 func is_modal_open() -> bool:
