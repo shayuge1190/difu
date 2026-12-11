@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://g2iyiyfxjl3q"
-path.s3tc="res://.godot/imported/CHAR_PLAYER_MODEL_v01_normal.jpg-07f0c2800780296829865a7458e02771.s3tc.ctex"
+uid="uid://uovsrhf082o6"
+path.s3tc="res://.godot/imported/CHAR_PLAYER_MODEL_v01_tripo_image_0d2f9a8b-315a-445f-afbc-a0ce78a23854_0_0.jpg-4d319c2a55790da259c556b9fe192619.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "5d65fd01f7df38c599fb9303205ab6fa"
+"md5": "2ffe8c64ffad318115a0b98bdc21ba41"
 }
 
 [deps]
 
-source_file="res://art/models/player/approved/CHAR_PLAYER_MODEL_v01_normal.jpg"
-dest_files=["res://.godot/imported/CHAR_PLAYER_MODEL_v01_normal.jpg-07f0c2800780296829865a7458e02771.s3tc.ctex"]
+source_file="res://art/models/player/approved/CHAR_PLAYER_MODEL_v01_tripo_image_0d2f9a8b-315a-445f-afbc-a0ce78a23854_0_0.jpg"
+dest_files=["res://.godot/imported/CHAR_PLAYER_MODEL_v01_tripo_image_0d2f9a8b-315a-445f-afbc-a0ce78a23854_0_0.jpg-4d319c2a55790da259c556b9fe192619.s3tc.ctex"]
 
 [params]
 
@@ -25,7 +25,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

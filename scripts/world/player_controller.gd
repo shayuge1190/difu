@@ -5,7 +5,7 @@ extends CharacterBody3D
 
 ## 平时走，按住 Shift 跑（作者 2026-12-11 拍板，OPEN_QUESTIONS I1）。
 ## 这两个速度要和 tools/rig_character.py 生成动画用的 WALK_SPEED / RUN_SPEED 一致，脚步才不打滑。
-const WALK_SPEED := 2.0
+const WALK_SPEED := 2.6
 const RUN_SPEED := 4.5
 const GRAVITY := 20.0
 
