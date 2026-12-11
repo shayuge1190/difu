@@ -26,6 +26,13 @@ window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[physics]
+
+; 物理插值：主角在物理帧里移动，画面帧之间按插值显示，高刷新率屏幕上走动不抖。
+; 开启后在 _process 里移动的节点（镜头、跟随的 NPC、幽灵）要关掉插值，瞬移后要 reset_physics_interpolation()，见 scripts/main.gd。
+common/physics_interpolation=true
+common/physics_jitter_fix=0.0
+
 [rendering]
 
 ; 暂定方案：Forward+。核心场景不得依赖 Forward+ 独有效果，见 art/chapter_01/PIPELINE.md 第 4 节。

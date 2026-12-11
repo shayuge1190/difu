@@ -62,6 +62,8 @@ func _ready() -> void:
 
 	camera = Camera3D.new()
 	camera.fov = 50
+	# 镜头在 _process 里跟随主角插值后的位置，自己不参与物理插值
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(camera)
 
 	ui = GameUI.new()
@@ -137,27 +139,34 @@ var _look := Vector3.ZERO
 const TALK_MAX_PAIR_DISTANCE := 9.0
 
 
+## 主角在画面上的位置（物理插值后的）。镜头和跟随者跟着它走，物理帧之间也是平滑的。
+func player_view_pos() -> Vector3:
+	return player.get_global_transform_interpolated().origin
+
+
 func _partner_pos():
 	if talk_partner != "" and actors.has(talk_partner):
 		var q: Vector3 = actors[talk_partner].global_position
-		if q.distance_to(player.global_position) <= TALK_MAX_PAIR_DISTANCE:
+		if q.distance_to(player_view_pos()) <= TALK_MAX_PAIR_DISTANCE:
 			return q
 	return null
 
 
 func talk_focus() -> Vector3:
 	var q = _partner_pos()
-	return player.global_position if q == null else (player.global_position + q) * 0.5
+	var p := player_view_pos()
+	return p if q == null else (p + q) * 0.5
 
 
 func camera_goal(talking: bool) -> Array:
+	var p := player_view_pos()
 	if talking:
 		var mid := talk_focus()
 		var q = _partner_pos()
-		var d: float = 0.0 if q == null else player.global_position.distance_to(q)
+		var d: float = 0.0 if q == null else p.distance_to(q)
 		var k := clampf(d / 2.5, 1.0, 2.2)   # 两人相距越远，镜头拉得越远
 		return [mid + TALK_CAM_OFFSET * k, mid + TALK_LOOK_SHIFT * k]
-	return [player.global_position + Vector3(0, 7.5, 8.5), player.global_position + Vector3(0, 0.8, 0)]
+	return [p + Vector3(0, 7.5, 8.5), p + Vector3(0, 0.8, 0)]
 
 
 func _update_camera(delta: float) -> void:
@@ -169,8 +178,9 @@ func _update_camera(delta: float) -> void:
 	camera.look_at(_look)
 
 
-## 立即把镜头放到目标位置（场景切换、测试用）。
+## 立即把镜头放到目标位置（场景切换、测试用）。镜头跳变时主角的插值也一并重置。
 func snap_camera(talking := false) -> void:
+	player.reset_physics_interpolation()
 	var goal := camera_goal(talking)
 	camera.global_position = goal[0]
 	_look = goal[1]
@@ -206,13 +216,14 @@ func set_ghost_bubbles(id: String, text: String) -> void:
 
 func _update_followers(delta: float) -> void:
 	var t := clampf(delta * 5.0, 0, 1)
+	var p := player_view_pos()
 	for g in ghosts:
-		var goal: Vector3 = player.global_position + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
+		var goal: Vector3 = p + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
 		g.global_position = g.global_position.lerp(goal, t)
 	for i in followers.size():
 		var id: String = followers[i]
 		if actors.has(id):
-			var goal := player.global_position + Vector3(-1.0 - i * 0.8, 0, 1.0 + i * 0.4)
+			var goal := p + Vector3(-1.0 - i * 0.8, 0, 1.0 + i * 0.4)
 			var a: Node3D = actors[id]
 			if a.global_position.distance_to(goal) > 0.4:
 				a.global_position = a.global_position.lerp(goal, t)
@@ -288,7 +299,7 @@ func change_location_faded(id: String, at: String = "") -> void:
 	await ui.fade_to(1.0, 0.25, time_scale)
 	change_location(id)
 	if at != "" and _spots.has(at):
-		player.global_position = _spots[at]
+		place_player(_spots[at])
 		for g in ghosts:
 			g.global_position = _spots[at] + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
 		snap_camera()
@@ -311,8 +322,7 @@ func change_location(id: String) -> void:
 		teleport_marker = LocationBuilder._cyl(world, 0.7, 0.05, teleport_pos, Color(0.4, 0.9, 1.0, 0.6), false, true)
 		teleport_marker.visible = not in_title
 	_spots = info.spots
-	player.global_position = info.spawn
-	player.velocity = Vector3.ZERO
+	place_player(info.spawn)
 	for g in ghosts:
 		g.global_position = info.spawn + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
 	for rid in LocationBuilder.RESIDENTS.get(id, []):
@@ -324,6 +334,13 @@ func change_location(id: String) -> void:
 
 
 var _spots: Dictionary = {}
+
+
+## 把主角瞬移到某处。开启物理插值后，瞬移要重置插值，否则画面会从旧位置滑过来一帧。
+func place_player(pos: Vector3) -> void:
+	player.global_position = pos
+	player.velocity = Vector3.ZERO
+	player.reset_physics_interpolation()
 
 
 func _spawn_actor(id: String, pos: Vector3) -> void:
@@ -430,7 +447,7 @@ func restore_snapshot(cp: Dictionary) -> void:
 	var pp: Array = cp.get("player_pos", [])
 	if pp.size() == 3:
 		var pos := Vector3(pp[0], pp[1], pp[2])
-		player.global_position = pos
+		place_player(pos)
 		for g in ghosts:
 			g.global_position = pos + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
 		snap_camera()

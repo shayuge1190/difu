@@ -13,7 +13,11 @@ const NAME_FONT := 28
 const GHOST_NAME_FONT := 24
 ## 动画名关键字（不区分大小写）。AI 建模工具导出的名字不统一，按关键字自动识别。
 const ANIM_IDLE_KEYS := ["idle", "stand", "breath", "wait", "待机"]
-const ANIM_WALK_KEYS := ["walk", "jog", "run", "move", "走"]
+const ANIM_WALK_KEYS := ["walk", "走", "jog", "move"]
+const ANIM_RUN_KEYS := ["run", "sprint", "dash", "跑"]
+## 待机 / 走 / 跑之间切换的过渡时间（秒）。
+const BLEND_TIME := 0.15
+enum Motion { IDLE, WALK, RUN }
 
 var actor_id := ""
 var display_name := ""
@@ -29,13 +33,14 @@ var is_model := false
 var anim: AnimationPlayer
 var anim_idle := ""
 var anim_walk := ""
+var anim_run := ""
 
 var _label: Label3D
 var _marker: Label3D
 var _bubble: Label3D
 var _speaking := false
 var _bubble_on := false
-var _moving := false
+var _motion := Motion.IDLE
 var _bob_t := 0.0
 var _body_base_y := 0.0
 
@@ -83,6 +88,10 @@ static func create(id: String) -> ActorPlaceholder:
 	# 主角的朝向由移动方向决定；其他角色的正式模型默认面向镜头（+Z）
 	if a.is_model and id != "player":
 		a.rotation.y = PI
+	# 物理插值只给主角用（它在物理帧里移动，挂在 PlayerController 下继承插值）。
+	# 其他角色是摆放的，或在 _process 里跟随、浮动，开着插值反而会抖。
+	if id != "player":
+		a.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	return a
 
 
@@ -138,7 +147,10 @@ func _build_model(spec: Dictionary) -> void:
 	anim = players[0]
 	anim_idle = ModelData.pick_animation(anim, ANIM_IDLE_KEYS)
 	anim_walk = ModelData.pick_animation(anim, ANIM_WALK_KEYS)
-	for n in [anim_idle, anim_walk]:
+	anim_run = ModelData.pick_animation(anim, ANIM_RUN_KEYS)
+	if anim_walk == "":
+		anim_walk = anim_run      # 只有跑步动画时，走路也用它
+	for n in [anim_idle, anim_walk, anim_run]:
 		if n != "":
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 
@@ -149,18 +161,34 @@ func _ready() -> void:
 
 ## 移动中播放走路动画，静止时播放待机动画（只有正式模型有动画）。
 func set_moving(v: bool) -> void:
-	if v == _moving:
+	set_motion(Motion.WALK if v else Motion.IDLE)
+
+
+## 主角的移动状态：待机 / 走 / 跑，切换时 BLEND_TIME 秒过渡。
+## speed_ratio = 实际速度 ÷ 动画对应的速度，用来调走路、跑步动画的播放速度，让脚步和位移对上。
+func set_motion(state: Motion, speed_ratio := 1.0) -> void:
+	if anim:
+		anim.speed_scale = 1.0 if state == Motion.IDLE else clampf(speed_ratio, 0.3, 2.5)
+	if state == _motion:
 		return
-	_moving = v
+	_motion = state
 	_apply_anim()
+
+
+func motion() -> Motion:
+	return _motion
 
 
 func _apply_anim() -> void:
 	if anim == null or not is_inside_tree():
 		return
-	var target := anim_walk if (_moving and anim_walk != "") else anim_idle
+	var target := anim_idle
+	if _motion == Motion.RUN and anim_run != "":
+		target = anim_run
+	elif _motion != Motion.IDLE and anim_walk != "":
+		target = anim_walk
 	if target != "" and anim.current_animation != target:
-		anim.play(target, 0.15)
+		anim.play(target, BLEND_TIME)
 
 
 ## 头顶气泡（两只幽灵的叫声）。text 为空时隐藏。

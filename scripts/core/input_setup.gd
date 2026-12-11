@@ -8,6 +8,7 @@ static func ensure_actions() -> void:
 	_add("move_back", [KEY_S, KEY_DOWN])
 	_add("move_left", [KEY_A, KEY_LEFT])
 	_add("move_right", [KEY_D, KEY_RIGHT])
+	_add("run", [KEY_SHIFT])          # 按住奔跑（左右 Shift 都可以）
 	_add("interact", [KEY_E])
 	_add("advance", [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER])
 	var click := InputEventMouseButton.new()
