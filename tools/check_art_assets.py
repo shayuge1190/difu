@@ -111,7 +111,7 @@ def main() -> int:
             continue
         if " " in p.name:
             errors.append(f"文件名含空格: {rel}")
-        if p.suffix.lower() in (".png", ".glb") and "reference" not in rel.parts:
+        if p.suffix.lower() in (".png", ".glb") and "reference" not in rel.parts and "inbox" not in rel.parts:
             if not ASSET_RE.match(p.name):
                 errors.append(f"资产文件名不符合命名规则: {rel}")
         size = p.stat().st_size
