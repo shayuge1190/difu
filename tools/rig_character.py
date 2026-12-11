@@ -17,7 +17,7 @@
 → 从网格测量手臂和腿的位置 → 建骨架 → 自动权重（失败的顶点从最近的已绑定顶点补）
 → 待机 Idle、原地走路 Walk 两段动画 → 导出 GLB。
 """
-import bpy, sys, math, os
+import bpy, sys, math, os, re
 import numpy as np
 from mathutils import Vector, Matrix
 from mathutils.kdtree import KDTree
@@ -35,6 +35,11 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.fps = FPS
 bpy.ops.import_scene.gltf(filepath=SRC)
+# 贴图名只留 ASCII：Godot 导入时按"模型名_贴图名"把贴图提取成文件，
+# Tripo 的贴图名带导出时的中文文件名（如"3d人偶模型_tripo_part_0_basecolor"）
+for img in bpy.data.images:
+    base = re.sub(r"\.(jpe?g|png|webp)$", "", img.name, flags=re.I)
+    img.name = re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9_]+", "", base)).strip("_") or "tex"
 
 # ---------- 1. 合并、转向、落地 ----------
 meshes = [o for o in scene.objects if o.type == 'MESH']
@@ -151,7 +156,7 @@ for side, s in (("L", 1), ("R", -1)):
         radii.append(np.median(r[m]) if m.any() else 0)
     radii = np.array(radii)
     hand_len = 0.125 * H
-    for k in range(6, 20):
+    for k in range(7, 20):
         if radii[k] > 1.35 * radii[6:k].mean() and radii[k] > 0.032 * H:
             hand_len = 0.01 * H * (k - 1)
             break
@@ -390,19 +395,15 @@ if out_dir:
     scene.render.film_transparent = False
     world = bpy.data.worlds.new("W")
     scene.world = world
-    try:
+    if world.node_tree is None:        # Blender 4.x 需要手动开节点；5.x 默认就有
         world.use_nodes = True
-    except Exception:
-        pass
     world.node_tree.nodes["Background"].inputs[0].default_value = (0.75, 0.78, 0.82, 1)
     world.node_tree.nodes["Background"].inputs[1].default_value = 0.8
     grey = None
     if len(body.data.materials) == 0:      # 没有材质（白模）才临时上灰色，渲染完拿掉
         grey = bpy.data.materials.new("Grey")
-        try:
+        if grey.node_tree is None:
             grey.use_nodes = True
-        except Exception:
-            pass
         grey.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.62, 0.6, 0.58, 1)
         body.data.materials.append(grey)
     sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", 'SUN'))
@@ -415,6 +416,7 @@ if out_dir:
     scene.collection.objects.link(cam)
     scene.camera = cam
     views = {"front": ((0, -4, 0.5 * H), (90, 0, 0)), "side": ((4, 0, 0.5 * H), (90, 0, 90)),
+             "back": ((0, 4, 0.5 * H), (90, 0, 180)),
              "q": ((2.8, -2.8, 0.5 * H + 3.96 * math.tan(math.radians(12))), (78, 0, 45))}
     shots = [("rest", None, None), ("idle", "Idle", 15), ("walkA", "Walk", 0), ("walkB", "Walk", 3), ("walkC", "Walk", 6)]
     for label, act_name, frame in shots:

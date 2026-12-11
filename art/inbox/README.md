@@ -6,7 +6,7 @@
 
 | 文件 | 去向 |
 |---|---|
-| 主角 GLB 模型 | `art/models/player/approved/`，登记 `data/models.json` |
+| 主角 GLB 模型（建模工具导出，未绑骨） | 原文件 → `art/models/player/source/`；我绑骨后 → `art/models/player/approved/`，登记 `data/models.json` |
 | 主角设定图（定稿） | `art/chapter_01/characters/protagonist/approved/` |
 | 侧面、背面图 | `art/chapter_01/characters/protagonist/candidate/`（建模参考，不进游戏） |
 | 立绘 | `art/portraits/player/approved/`，登记 `data/portraits.json` |

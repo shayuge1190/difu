@@ -19,6 +19,15 @@
 
 主角和判官可以分开做：先只做主角 1～4 发给我也行。
 
+**进度（2026-12-11）**
+
+| 项目 | 状态 | 文件 |
+|---|---|---|
+| 主角设定图 | 已定稿 | `art/chapter_01/characters/protagonist/approved/CHAR_PLAYER_DESIGN_FRONT_v01.webp`；侧面、背面在同级 `candidate/` |
+| 主角 3D 模型 | v01 已接入游戏，待作者本地验收 | `art/models/player/approved/CHAR_PLAYER_MODEL_v01.glb`（Tripo 原始导出在 `source/`） |
+| 主角立绘（普通、惊讶） | 待做 | — |
+| 判官设定图、3D 模型、立绘 | 待做 | — |
+
 ChatGPT 使用要点：
 - 每个方向开一个新对话，避免互相影响。
 - 第 2、4 步必须**附上选中的设定图**作为参考图。

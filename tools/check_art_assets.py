@@ -22,7 +22,8 @@ MAX_TEXTURE = 2048
 DIR_RE = re.compile(r"^[a-z0-9_]+$")
 # Chapter assets: [NG2_]CH01_<TYPE>_..._vNN[_candNN].<ext>
 # Character assets (portraits, models, design sheets): CHAR_<ID>_<KIND>_..._vNN[_candNN].<ext>
-ASSET_RE = re.compile(r"^((NG2_)?CH01|CHAR)_[A-Z0-9_]+_v\d{2}(_cand\d{2})?\.(png|glb)$")
+# 设定多视图等参考图可以保留作者提供的 WebP 原图
+ASSET_RE = re.compile(r"^((NG2_)?CH01|CHAR)_[A-Z0-9_]+_v\d{2}(_cand\d{2})?\.(png|glb|webp)$")
 IGNORED_NAMES = {".gdignore", ".gitkeep"}
 IDLE_KEYS = ("idle", "stand", "breath", "wait")
 WALK_KEYS = ("walk", "jog", "run", "move")
@@ -113,7 +114,7 @@ def main() -> int:
             continue
         if " " in p.name and not in_inbox:
             errors.append(f"文件名含空格: {rel}")
-        if p.suffix.lower() in (".png", ".glb") and "reference" not in rel.parts and not in_inbox:
+        if p.suffix.lower() in (".png", ".glb", ".webp") and "reference" not in rel.parts and not in_inbox:
             if not ASSET_RE.match(p.name):
                 errors.append(f"资产文件名不符合命名规则: {rel}")
         size = p.stat().st_size
@@ -146,6 +147,9 @@ def main() -> int:
                   f"动画 {info['anims'] or '无'}, 贴图 {imgs}, {size / 2**20:.2f} MiB")
             if info["version"] != 2:
                 errors.append(f"GLB 不是 glTF 2.0: {rel}")
+            # source/ 存放建模工具的原始导出（高面数、未绑骨），只用来重新绑骨，不进游戏，不按游戏规格检查
+            if "source" in rel.parts:
+                continue
             if info["tris"] > MODEL_MAX_TRIS:
                 warnings.append(f"三角面 {info['tris']} 超过 {MODEL_MAX_TRIS}: {rel}")
             if size > MODEL_WARN_BYTES:

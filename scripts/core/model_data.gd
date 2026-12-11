@@ -32,7 +32,9 @@ static func instantiate(path: String) -> Node3D:
 		var res = load(path)
 		if res is PackedScene:
 			node = res.instantiate()
-	elif FileAccess.file_exists(path):
+	# 未导入；或仓库里已有 .import 文件、但本机还没生成导入缓存（拉取新模型后没打开过编辑器就运行），
+	# 这时 load 会失败，同样改为运行时直接读取 glTF。
+	if node == null and FileAccess.file_exists(path):
 		var doc := GLTFDocument.new()
 		var st := GLTFState.new()
 		if doc.append_from_file(path, st) == OK:
