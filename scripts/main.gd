@@ -319,7 +319,10 @@ func change_location(id: String) -> void:
 	teleport_pos = info.teleport
 	teleport_marker = null
 	if teleport_pos != null:
-		teleport_marker = LocationBuilder._cyl(world, 0.7, 0.05, teleport_pos, Color(0.4, 0.9, 1.0, 0.6), false, true)
+		if info.get("teleport_door", false):     # 传送点是房门：门前地上一道微光
+			teleport_marker = LocationBuilder.door_marker(world, teleport_pos)
+		else:
+			teleport_marker = LocationBuilder._cyl(world, 0.7, 0.05, teleport_pos, Color(0.4, 0.9, 1.0, 0.6), false, true)
 		teleport_marker.visible = not in_title
 	_spots = info.spots
 	place_player(info.spawn)
