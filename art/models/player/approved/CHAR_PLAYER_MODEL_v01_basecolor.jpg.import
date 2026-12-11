@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b450uyvlfh2il"
-path.s3tc="res://.godot/imported/CHAR_PLAYER_MODEL_v01_3d_tripo_part_10_basecolor.jpg-a04642c4b9d6544033fd27f32cea6408.s3tc.ctex"
+uid="uid://bggh57t2tmxgd"
+path.s3tc="res://.godot/imported/CHAR_PLAYER_MODEL_v01_basecolor.jpg-032f09683e6adf2ba0a2a3c614bd5767.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "9a1705e4f39395d8f411cbb26e36b8d0"
+"md5": "2ffe8c64ffad318115a0b98bdc21ba41"
 }
 
 [deps]
 
-source_file="res://art/models/player/approved/CHAR_PLAYER_MODEL_v01_3d_tripo_part_10_basecolor.jpg"
-dest_files=["res://.godot/imported/CHAR_PLAYER_MODEL_v01_3d_tripo_part_10_basecolor.jpg-a04642c4b9d6544033fd27f32cea6408.s3tc.ctex"]
+source_file="res://art/models/player/approved/CHAR_PLAYER_MODEL_v01_basecolor.jpg"
+dest_files=["res://.godot/imported/CHAR_PLAYER_MODEL_v01_basecolor.jpg-032f09683e6adf2ba0a2a3c614bd5767.s3tc.ctex"]
 
 [params]
 

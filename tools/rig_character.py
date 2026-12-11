@@ -8,17 +8,21 @@
 主角（从仓库里的原始导出重新生成，改了脚本后用同一条命令）：
   blender -b --factory-startup --python tools/rig_character.py -- \\
       art/models/player/source/CHAR_PLAYER_MODEL_SOURCE_v01.glb \\
-      art/models/player/approved/CHAR_PLAYER_MODEL_v01.glb --rigid tripo_part_7
+      art/models/player/approved/CHAR_PLAYER_MODEL_v01.glb --tris 0 \\
+      --rigid-box "-0.19,-0.03,-0.15,0.09,0.29,0.475;0.035,0.12,-0.14,0.03,0.32,0.45"
 选项：
   --facing +x|-x|+y|-y   输入模型的正面朝向（glTF 导入后的 Blender 坐标）。Tripo 默认导出 +x。
-  --tris N               减面目标三角面数（默认 28000；0 = 不减面）
-  --rigid 关键字,...     材质名含这些关键字的部件只跟躯干走，不跟大腿、手臂变形（主角：tripo_part_7 = 挎包和背带）
+  --tris N               减面目标三角面数（默认 28000；0 = 不减面，保留建模工具重拓扑出的布线）
+  --rigid 关键字,...     材质名含这些关键字的部件只跟躯干走，不跟大腿、手臂变形（多部件模型用）
+  --rigid-box 框;框...   单网格模型用：框里的配件顶点只跟躯干走（主角：挎包、令牌），格式见第 4 节
+  --fingers 放松,握拳    每只手加一根整块手指骨，待机/走路、跑步时四指往手心弯的角度（例：32,80）。
+                         模型的手本来就是拳头时不要加（主角现在的模型不加）
   --render 目录          额外渲染静止/待机/走路/跑步姿势的检查图（Cycles CPU）
   --arm ...              调试用：手动指定手臂角度、不自动求，格式见第 5b 节
 
-流程：合并网格 → 转成面朝 -Y（导出 glTF 后为 +Z）→ 脚底落地、水平居中 → 减面
-→ 从网格测量手臂和腿的位置 → 建骨架 → 自动权重（失败的顶点从最近的已绑定顶点补）
-→ 每只手加一根整块手指骨（四指，按位置分权重）
+流程：合并网格 → 转成面朝 -Y（导出 glTF 后为 +Z）→ 脚底落地、水平居中 → 减面（--tris 0 时不减）
+→ 从网格测量手臂和腿的位置 → 建骨架 → 自动权重（失败的顶点从最近的已绑定顶点补），配件只跟躯干走
+→（--fingers）每只手加一根整块手指骨
 → 按"手和袖子不穿进身体、长袍、挎包"自动求手臂角度 → 待机 Idle、原地走路 Walk、原地跑步 Run 三段动画 → 导出 GLB。
 
 走路和跑步按游戏里的移动速度生成：支撑脚相对身体向后移动的速度正好等于移动速度，
@@ -54,6 +58,19 @@ bpy.ops.import_scene.gltf(filepath=SRC)
 for img in bpy.data.images:
     base = re.sub(r"\.(jpe?g|png|webp)$", "", img.name, flags=re.I)
     img.name = re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9_]+", "", base)).strip("_") or "tex"
+# 只有一个材质时（例如 Tripo 智能重拓扑的单网格模型），贴图按用途改名 basecolor / normal，
+# 材质改名 body：Godot 提取出来就是"模型名_basecolor.jpg"这样的短名字，不带 Tripo 的长串编号
+MATS = [m for m in bpy.data.materials if m.users and m.node_tree]
+if len(MATS) == 1:
+    MATS[0].name = "body"
+    for nd in MATS[0].node_tree.nodes:
+        if nd.type != 'TEX_IMAGE' or nd.image is None:
+            continue
+        for lk in nd.outputs["Color"].links:
+            if lk.to_node.type == 'BSDF_PRINCIPLED' and lk.to_socket.name == "Base Color":
+                nd.image.name = "basecolor"
+            elif lk.to_node.type == 'NORMAL_MAP':
+                nd.image.name = "normal"
 
 # ---------- 1. 合并、转向、落地 ----------
 meshes = [o for o in scene.objects if o.type == 'MESH']
@@ -270,31 +287,196 @@ blend = np.clip((p[:, 2] - neck_z) / (0.035 * H), 0, 1)
 head_row = np.zeros(len(names))
 head_row[col["head"]] = 1
 W = W * (1 - blend[:, None]) + head_row * blend[:, None]
-# 挂在身上的配件（例如主角的挎包和背带）跟着躯干走，不跟着大腿、手臂甩：--rigid 后面写材质名里的关键字（逗号分隔）
-if opts.get("--rigid"):
-    keys = [k for k in opts["--rigid"].split(",") if k]
-    mats = {i for i, m in enumerate(body.data.materials) if m and any(k in m.name for k in keys)}
-    rv = sorted({v for pl in body.data.polygons if pl.material_index in mats for v in pl.vertices})
-    torso = [col[n] for n in ("hips", "spine", "chest", "head")]
-    keep = np.zeros(len(names), bool)
-    keep[torso] = True
-    for k in rv:
-        W[k, ~keep] = 0.0
-        if W[k].sum() < 1e-4:
-            W[k, col["hips"]] = 1.0
-    print("RIG rigid parts %s: %d verts -> torso" % ([body.data.materials[i].name for i in mats], len(rv)))
+# 鞋底整块跟脚走：踝关节以下靠近地面的部分只归 foot 骨骼（往上到踝关节高度的 0.85 倍平滑过渡回自动权重）。
+# 单网格模型的靴子和小腿连成一块，自动权重会给鞋底分一部分小腿权重，支撑脚踩着地、小腿往前转时鞋底跟着小腿在地上蹭
+for side, s in (("L", 1), ("R", -1)):
+    an_z = rig.data.bones["foot." + side].head_local.z
+    m_ = (s * p[:, 0] > 0.01 * H) & (p[:, 2] < 0.85 * an_z) & (np.isin(W.argmax(1), [col["foot." + side], col["shin." + side]]))
+    x_ = np.clip((0.85 * an_z - p[m_, 2]) / (0.35 * an_z), 0.0, 1.0)
+    f_ = x_ * x_ * (3 - 2 * x_)
+    row = np.zeros(len(names))
+    row[col["foot." + side]] = 1.0
+    W[m_] = W[m_] * (1 - f_[:, None]) + row * f_[:, None]
+    print("RIG sole %s: %d 个顶点（踝关节 %.3f 以下）往 foot 过渡，%d 个完全跟脚" % (side, int(m_.sum()), an_z, int((f_ > 0.999).sum())))
+# 挂在身上的配件（例如挎包、背带、令牌）跟着躯干走，不跟着大腿、手臂甩
+TORSO_KEEP = np.zeros(len(names), bool)
+TORSO_KEEP[[col[n] for n in ("hips", "spine", "chest", "head")]] = True
 
-# 手指：每只手加一根整块的手指骨 fingers.L / fingers.R（掌指关节 → 指尖），四指一起弯，大拇指仍跟手掌走。
-# 这两根骨骼不参加 Blender 自动权重，权重在这里按位置算：沿"手腕 → 指尖"方向，掌指关节前后一段平滑过渡。
-# 掌指关节从网格找：只留手上离手腕超过 t0 的顶点，网格连通块（每块至少 4 个顶点）有 3 块以上时四指已经分开，
-# 这个 t0 就是指缝；关节在指缝往手腕方向退 FINGER_PIVOT_BACK 倍手长。贴图坐标（UV）不动，只改权重。
-FINGER_PIVOT_BACK = 0.10
-FINGER_BLEND = (0.06, 0.08)        # 关节前、后过渡段的长度（手长的倍数）：前面 0 → 后面 1
+
+def torso_only(rows):
+    """只留躯干骨骼的权重（重新归一化）；本来没有躯干权重的顶点给 hips。"""
+    out = rows * TORSO_KEEP
+    empty = out.sum(1) < 1e-4
+    out[empty, col["hips"]] = 1.0
+    return out / out.sum(1, keepdims=True)
+
+
 adj = [[] for _ in range(nv)]
 for e in body.data.edges:
     a_, b_ = e.vertices
     adj[a_].append(b_)
     adj[b_].append(a_)
+# 多部件模型：--rigid 后面写材质名里的关键字（逗号分隔），这些材质的部件整块跟躯干
+if opts.get("--rigid"):
+    keys = [k for k in opts["--rigid"].split(",") if k]
+    mats = {i for i, m in enumerate(body.data.materials) if m and any(k in m.name for k in keys)}
+    rv = np.array(sorted({v for pl in body.data.polygons if pl.material_index in mats for v in pl.vertices}), int)
+    if len(rv):
+        W[rv] = torso_only(W[rv])
+    print("RIG rigid parts %s: %d verts -> torso" % ([body.data.materials[i].name for i in mats], len(rv)))
+# 单网格模型（配件和身体连成一整块、只有一个材质）：--rigid-box 用"位置框 + 贴图颜色"选出配件顶点。
+# 每个框 x0,x1,y0,y1,z0,z1[,色相下限,色相上限]，坐标按身高的倍数（脚本转向后的坐标：+X 角色左手，-Y 正前方，+Z 向上），
+# 多个框用分号隔开。写了色相（0～360°，下限大于上限表示跨过 0°，例如 340,45 = 红到棕）就只选基础色贴图在这个色相、
+# 饱和度 ≥ 0.25、亮度 0.12～0.8（排除皮肤、深色裤子）的顶点：挎包是棕色皮革，身后的长袍是青色，按颜色才分得开；
+# 只按框选会把挎包后面的长袍也定住，大腿往前抬时会从长袍里穿出来。选完补上被颜色细节漏掉的小洞。
+# 框里主要归躯干、大腿骨骼的顶点（手臂、手的顶点不动）只跟躯干走；外面紧挨着的两圈顶点按 2/3、1/3 过渡，免得接缝处被拉开。
+
+
+def vertex_hsv():
+    """每个顶点在基础色贴图上的 (色相°, 饱和度, 亮度)，取它第一个面角的 UV；没有贴图时返回 None。"""
+    me = body.data
+    img = None
+    for m in me.materials:
+        bsdf = next((n for n in (m.node_tree.nodes if m and m.node_tree else []) if n.type == 'BSDF_PRINCIPLED'), None)
+        if bsdf and bsdf.inputs["Base Color"].links and getattr(bsdf.inputs["Base Color"].links[0].from_node, "image", None):
+            img = bsdf.inputs["Base Color"].links[0].from_node.image
+            break
+    if img is None or not me.uv_layers:
+        return None
+    w_, h_ = img.size
+    px = np.empty(w_ * h_ * 4, np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h_, w_, 4)
+    li = np.empty(len(me.loops), np.int64)
+    me.loops.foreach_get("vertex_index", li)
+    uv = np.empty(len(me.loops) * 2, np.float32)
+    me.uv_layers.active.data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)
+    first = np.full(nv, -1)
+    first[li[::-1]] = np.arange(len(li))[::-1]
+    vuv = uv[np.maximum(first, 0)]
+    rgb = px[np.clip((vuv[:, 1] % 1.0) * (h_ - 1), 0, h_ - 1).astype(int),
+             np.clip((vuv[:, 0] % 1.0) * (w_ - 1), 0, w_ - 1).astype(int), :3].astype(float)
+    mx, mn = rgb.max(1), rgb.min(1)
+    dlt = np.maximum(mx - mn, 1e-6)
+    r_, g_, b_ = rgb[:, 0], rgb[:, 1], rgb[:, 2]
+    hue = np.where(mx == r_, ((g_ - b_) / dlt) % 6, np.where(mx == g_, (b_ - r_) / dlt + 2, (r_ - g_) / dlt + 4)) * 60
+    return hue, np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0), mx
+
+
+if opts.get("--rigid-box"):
+    dom0 = W.argmax(1)
+    body_cols = [col[n] for n in ("hips", "spine", "chest", "thigh.L", "thigh.R")]
+    HSV = None
+    inside = np.zeros(nv)
+    for spec in opts["--rigid-box"].split(";"):
+        vals = [float(v) for v in spec.split(",")]
+        x0, x1, y0, y1, z0, z1 = (v * H for v in vals[:6])
+        strength = vals[8] if len(vals) >= 9 else 1.0
+        m = ((p[:, 0] >= x0) & (p[:, 0] <= x1) & (p[:, 1] >= y0) & (p[:, 1] <= y1) & (p[:, 2] >= z0) & (p[:, 2] <= z1))
+        if len(vals) >= 8:
+            if HSV is None:
+                HSV = vertex_hsv()
+            hue, sat, val = HSV
+            h0, h1 = vals[6], vals[7]
+            in_hue = (hue >= h0) & (hue <= h1) if h0 <= h1 else (hue >= h0) | (hue <= h1)
+            colour = in_hue & (sat >= 0.25) & (val >= 0.12) & (val <= 0.8)
+            box = m.copy()
+            m &= colour
+            for _ in range(2):                    # 补洞：框里没选上、但一半以上邻居都选上了的顶点
+                fill = np.array([box[v] and not m[v] and len(adj[v]) > 0 and np.mean(m[adj[v]]) >= 0.5 for v in range(nv)])
+                m |= fill
+        m &= np.isin(dom0, body_cols)
+        q_ = p[m]
+        print("RIG rigid box %s: %d verts%s" % (spec, m.sum(), (" x[%+.3f,%+.3f] y[%+.3f,%+.3f] z[%.3f,%.3f]" % (
+            q_[:, 0].min(), q_[:, 0].max(), q_[:, 1].min(), q_[:, 1].max(), q_[:, 2].min(), q_[:, 2].max())) if m.any() else ""))
+        inside = np.maximum(inside, m * strength)
+    inside *= np.isin(dom0, body_cols)
+    # strength（第 9 个数，默认 1）：选中的顶点有多少跟躯干走，其余仍跟大腿。配件和长袍连成一块时不要给 1：
+    # 大腿往前抬会把长袍往前顶，配件完全不动的话，裤子会从配件周围的长袍里穿出来。
+    # 过渡：离选中顶点 RIGID_FALLOFF 以内的身体顶点按距离平滑过渡（选中处 strength → 外沿 0），
+    # 比按网格圈数过渡平滑：颜色选出来的边缘是锯齿状的，按圈数过渡会把长袍拉出一道道口子
+    RIGID_FALLOFF = 0.035 * H
+    hit = inside > 0
+    if hit.any():
+        kd_r = KDTree(int(hit.sum()))
+        idx_r = np.nonzero(hit)[0]
+        for j, k in enumerate(idx_r):
+            kd_r.insert(p[k], j)
+        kd_r.balance()
+        bfac = np.zeros(nv)
+        for k in range(nv):
+            _, j, dist = kd_r.find(p[k])
+            x_ = max(0.0, 1.0 - dist / RIGID_FALLOFF)
+            bfac[k] = inside[idx_r[j]] * x_ * x_ * (3 - 2 * x_)
+        bfac *= np.isin(dom0, body_cols)
+        bfac[hit] = inside[hit]
+        sel = bfac > 1e-3
+        W[sel] = bfac[sel, None] * torso_only(W[sel]) + (1 - bfac[sel, None]) * W[sel]
+        print("RIG rigid box: %d verts -> torso（强度 %s），%d verts 过渡" % (
+            hit.sum(), sorted({round(float(v), 2) for v in inside[hit]}), int(sel.sum() - hit.sum())))
+
+# 小臂、手的权重不许渗到腰侧和长袍上：A 字站姿下手肘、拳头离腰、长袍只有几厘米，Blender 自动权重会渗过去，
+# 手臂放下来时把那里的长袍扯变形。判断办法：沿网格表面从拳头走到这个顶点的路程（经过腋下绕过去）比直线距离长很多的，
+# 就不是手臂上的顶点，去掉它的小臂、手权重（没有别的权重时，借最近的一个正常顶点的权重）。
+import heapq
+edge_list = [(e.vertices[0], e.vertices[1]) for e in body.data.edges]
+nbr = [[] for _ in range(nv)]
+for a_, b_ in edge_list:
+    l_ = float(np.linalg.norm(p[a_] - p[b_]))
+    nbr[a_].append((b_, l_))
+    nbr[b_].append((a_, l_))
+bleed_total = 0
+for side in ("L", "R"):
+    jh, jf = col["hand." + side], col["forearm." + side]
+    seeds = np.nonzero(W.argmax(1) == jh)[0]
+    if not len(seeds):
+        continue
+    geo = np.full(nv, np.inf)
+    heap = [(0.0, int(s)) for s in seeds]
+    geo[seeds] = 0.0
+    heapq.heapify(heap)
+    while heap:
+        g_, v = heapq.heappop(heap)
+        if g_ > geo[v] or g_ > 0.6 * H:
+            continue
+        for u_, l_ in nbr[v]:
+            if g_ + l_ < geo[u_]:
+                geo[u_] = g_ + l_
+                heapq.heappush(heap, (g_ + l_, u_))
+    kd_s = KDTree(len(seeds))
+    for j, k in enumerate(seeds):
+        kd_s.insert(p[k], j)
+    kd_s.balance()
+    euc = np.array([kd_s.find(p[k])[2] for k in range(nv)])
+    armw = W[:, jh] + W[:, jf]
+    bleed = (armw > 1e-4) & (geo > 1.6 * euc + 0.02 * H)
+    W[bleed, jh] = 0.0
+    W[bleed, jf] = 0.0
+    bleed_total += int(bleed.sum())
+    print("RIG arm weights %s: 去掉 %d 个顶点上渗过去的小臂、手权重（最多 %.2f）" % (
+        side, int(bleed.sum()), float(armw[bleed].max()) if bleed.any() else 0.0))
+empty = W.sum(1) < 1e-4
+if empty.any():
+    ok_ = np.nonzero(~empty)[0]
+    kd_e = KDTree(len(ok_))
+    for j, k in enumerate(ok_):
+        kd_e.insert(p[k], j)
+    kd_e.balance()
+    for k in np.nonzero(empty)[0]:
+        W[k] = W[ok_[kd_e.find(p[k])[1]]]
+
+# 手指（--fingers 放松,握拳）：每只手加一根整块的手指骨 fingers.L / fingers.R（掌指关节 → 指尖），四指一起弯，
+# 大拇指仍跟手掌走。只给手指张开的模型用；手本来就是拳头的模型不要加，免得把拳头拧变形。
+# 这两根骨骼不参加 Blender 自动权重，权重在这里按位置算：沿"手腕 → 指尖"方向，掌指关节前后一段平滑过渡。
+# 掌指关节从网格找：只留手上离手腕超过 t0 的顶点，网格连通块（每块至少 4 个顶点）有 3 块以上时四指已经分开，
+# 这个 t0 就是指缝；关节在指缝往手腕方向退 FINGER_PIVOT_BACK 倍手长。贴图坐标（UV）不动，只改权重。
+FINGER_PIVOT_BACK = 0.10
+FINGER_BLEND = (0.06, 0.08)        # 关节前、后过渡段的长度（手长的倍数）：前面 0 → 后面 1
+FINGER_CURL = None
+if opts.get("--fingers"):
+    _r, _f = (float(v) for v in opts["--fingers"].split(","))
+    FINGER_CURL = {"relax": _r, "fist": _f}     # 四指往手心弯（度）：待机、走路；跑步
 
 
 def components(verts):
@@ -316,47 +498,48 @@ def components(verts):
     return out
 
 
-W = np.hstack([W, np.zeros((nv, 2))])
-for side in ("L", "R"):
-    names.append("fingers." + side)
-    col["fingers." + side] = len(names) - 1
-FINGERS = {}
-for side in ("L", "R"):
-    a = arms[side]
-    d = (a["tip"] - a["wrist"]).normalized()
-    hand_len = (a["tip"] - a["wrist"]).length
-    tv = (p - np.array(a["wrist"])) @ np.array(d)
-    hk = np.nonzero(W.argmax(1) == col["hand." + side])[0]
-    web = 0.75 * hand_len
-    for f0 in np.arange(0.40, 0.96, 0.01):
-        if sum(len(c) >= 4 for c in components(hk[tv[hk] > f0 * hand_len].tolist())) >= 3:
-            web = f0 * hand_len
-            break
-    piv = web - FINGER_PIVOT_BACK * hand_len
-    t0, t1 = piv - FINGER_BLEND[0] * hand_len, piv + FINGER_BLEND[1] * hand_len
-    tip_v = int(hk[np.argmax(tv[hk])])
-    fing = np.array(next(c for c in components(hk[tv[hk] > t0].tolist()) if tip_v in c))   # 伸过 t0 的大拇指是另一块，不算
-    x = np.clip((tv[fing] - t0) / (t1 - t0), 0.0, 1.0)
-    w = x * x * (3 - 2 * x)
-    jh, jf = col["hand." + side], col["fingers." + side]
-    W[fing, jf] = W[fing, jh] * w
-    W[fing, jh] *= 1 - w
-    # 手心法线：手上顶点最薄的方向（静止姿势手心朝前）。手指骨的 Z 轴对准它，绕骨骼 X 轴正转 = 四指往手心弯
-    hv = p[hk] - p[hk].mean(0)
-    nrm = Vector(np.linalg.svd(hv, full_matrices=False)[2][2])
-    if nrm.y > 0:
-        nrm = -nrm
-    FINGERS[side] = (a["wrist"] + d * piv, a["tip"].copy(), (nrm - d * nrm.dot(d)).normalized())
-    print("RIG fingers %s: 指缝 %.2f、掌指关节 %.2f（手长的倍数，从手腕算），%d 个顶点跟手指弯" % (
-        side, web / hand_len, piv / hand_len, int((w > 1e-3).sum())))
-bpy.ops.object.mode_set(mode='EDIT')
-for side, (head_, tail_, nrm) in FINGERS.items():
-    b = rig.data.edit_bones.new("fingers." + side)
-    b.head, b.tail = head_, tail_
-    b.align_roll(nrm)
-    b.parent = rig.data.edit_bones["hand." + side]
-    b.use_deform = True
-bpy.ops.object.mode_set(mode='OBJECT')
+if FINGER_CURL:
+    W = np.hstack([W, np.zeros((nv, 2))])
+    for side in ("L", "R"):
+        names.append("fingers." + side)
+        col["fingers." + side] = len(names) - 1
+    FINGERS = {}
+    for side in ("L", "R"):
+        a = arms[side]
+        d = (a["tip"] - a["wrist"]).normalized()
+        hand_len = (a["tip"] - a["wrist"]).length
+        tv = (p - np.array(a["wrist"])) @ np.array(d)
+        hk = np.nonzero(W.argmax(1) == col["hand." + side])[0]
+        web = 0.75 * hand_len
+        for f0 in np.arange(0.40, 0.96, 0.01):
+            if sum(len(c) >= 4 for c in components(hk[tv[hk] > f0 * hand_len].tolist())) >= 3:
+                web = f0 * hand_len
+                break
+        piv = web - FINGER_PIVOT_BACK * hand_len
+        t0, t1 = piv - FINGER_BLEND[0] * hand_len, piv + FINGER_BLEND[1] * hand_len
+        tip_v = int(hk[np.argmax(tv[hk])])
+        fing = np.array(next(c for c in components(hk[tv[hk] > t0].tolist()) if tip_v in c))   # 伸过 t0 的大拇指是另一块，不算
+        x = np.clip((tv[fing] - t0) / (t1 - t0), 0.0, 1.0)
+        w = x * x * (3 - 2 * x)
+        jh, jf = col["hand." + side], col["fingers." + side]
+        W[fing, jf] = W[fing, jh] * w
+        W[fing, jh] *= 1 - w
+        # 手心法线：手上顶点最薄的方向（静止姿势手心朝前）。手指骨的 Z 轴对准它，绕骨骼 X 轴正转 = 四指往手心弯
+        hv = p[hk] - p[hk].mean(0)
+        nrm = Vector(np.linalg.svd(hv, full_matrices=False)[2][2])
+        if nrm.y > 0:
+            nrm = -nrm
+        FINGERS[side] = (a["wrist"] + d * piv, a["tip"].copy(), (nrm - d * nrm.dot(d)).normalized())
+        print("RIG fingers %s: 指缝 %.2f、掌指关节 %.2f（手长的倍数，从手腕算），%d 个顶点跟手指弯" % (
+            side, web / hand_len, piv / hand_len, int((w > 1e-3).sum())))
+    bpy.ops.object.mode_set(mode='EDIT')
+    for side, (head_, tail_, nrm) in FINGERS.items():
+        b = rig.data.edit_bones.new("fingers." + side)
+        b.head, b.tail = head_, tail_
+        b.align_roll(nrm)
+        b.parent = rig.data.edit_bones["hand." + side]
+        b.use_deform = True
+    bpy.ops.object.mode_set(mode='OBJECT')
 # 每个顶点最多 4 根骨骼、归一化
 order = np.argsort(-W, axis=1)
 np.put_along_axis(W, order[:, 4:], 0.0, axis=1)
@@ -420,18 +603,23 @@ pts = coords()
 LEG = {}
 for side, s in (("L", 1), ("R", -1)):
     th, sh = rig.data.bones["thigh." + side], rig.data.bones["shin." + side]
-    sole = pts[(s * pts[:, 0] > 0.01 * H) & (pts[:, 2] < 0.02 * H)]
+    # 脚跟、脚尖取真正贴地的那一圈（离地 0.5 厘米以内）：靴底前后是圆的话，2 厘米高处的靴子轮廓比着地点靠外，
+    # 脚掌绕它转时真正着地的点会在地上滑
+    sole = pts[(s * pts[:, 0] > 0.01 * H) & (pts[:, 2] < 0.005 * H)]
+    vt_, vs_ = th.tail_local - th.head_local, sh.tail_local - sh.head_local
+    # 腿只绕 AX_RIGHT（左右方向的轴）转，骨骼的左右分量不变，所以 IK 用矢状面里的投影长度。
+    # 膝盖比髋、踝靠外的模型（例如主角 v02，小腿朝里斜 14°）用整根长度算的话，支撑脚会悬空约 6 毫米
     LEG[side] = {
         "hip": th.head_local.copy(),
-        "LT": (th.tail_local - th.head_local).length,
-        "LS": (sh.tail_local - sh.head_local).length,
-        "rest_t": sag(th.tail_local - th.head_local),
-        "rest_s": sag(sh.tail_local - sh.head_local),
+        "LT": math.hypot(vt_.y, vt_.z),
+        "LS": math.hypot(vs_.y, vs_.z),
+        "rest_t": sag(vt_),
+        "rest_s": sag(vs_),
         "ankle_f": -sh.tail_local.y, "ankle_z": sh.tail_local.z,
         "toe_f": float(-sole[:, 1].min()), "heel_f": float(-sole[:, 1].max()),
     }
-    print("RIG leg %s: LT=%.3f LS=%.3f rest thigh %.1f° shin %.1f°, ankle f=%.3f z=%.3f, heel f=%.3f toe f=%.3f" % (
-        side, LEG[side]["LT"], LEG[side]["LS"], LEG[side]["rest_t"], LEG[side]["rest_s"],
+    print("RIG leg %s: 大腿 %.3f 小腿 %.3f（矢状面投影；整根 %.3f / %.3f），rest thigh %.1f° shin %.1f°, ankle f=%.3f z=%.3f, heel f=%.3f toe f=%.3f" % (
+        side, LEG[side]["LT"], LEG[side]["LS"], vt_.length, vs_.length, LEG[side]["rest_t"], LEG[side]["rest_s"],
         LEG[side]["ankle_f"], LEG[side]["ankle_z"], LEG[side]["heel_f"], LEG[side]["toe_f"]))
 
 # 步态参数。v 为骨架单位/秒（游戏速度 ÷ 缩放）；duty 为一只脚着地时间占周期的比例。
@@ -539,7 +727,6 @@ RUN_FLEX = (72.5, -2.5)         # 屈肘 = 72.5° − 2.5°·k：往后摆到头
 RUN_INWARD = (22.0, 8.0, 10.0)  # 小臂绕大臂轴往身体中线转 = 22° + 8°·k − 10°·k²（肩内旋，肘角不变）：
                                 # 往前摆和中间收得多，往后摆到头只收 4°，拳头从胯前侧过去，不碰大腿
 RUN_WRIST = 6.0                 # 手腕往手心一侧略扣（度）
-FINGER_CURL = {"relax": 32.0, "fist": 80.0}   # 四指往手心弯（度）：待机、走路自然放松；跑步握成小拳头
 WALK_SWING = 12.0   # 走路摆臂幅度（度，相对胸腔，前后各这么多），两臂相同；每秒 4.6 步，摆幅小一点更利落
 
 
@@ -554,7 +741,7 @@ def arm_pose(q, side, swing=0.0, flex=8.0, abd=None, fix=True, inward=0.0, wrist
     """swing：大臂前后摆（度，向前为正，相对胸腔）；flex：屈肘（度）；abd：外展（度，默认 ARM["abd"]）。
     fix：待机、走路时叠加 ARM_FIX（挎包那侧的偏摆、外展、往前摆时向外绕）；跑步另有 RUN_ARM，不叠加。
     inward：小臂绕大臂轴往身体中线转（肩内旋，度），肘角不变；wrist：手腕往手心一侧弯（度）；
-    curl：四指往手心弯（度，默认 FINGER_CURL["relax"]）。"""
+    curl：四指往手心弯（度，默认 FINGER_CURL["relax"]；没有 --fingers 时不建手指骨，忽略）。"""
     s = 1.0 if side == "L" else -1.0
     a_deg = ARM["abd"] if abd is None else abd
     sw = swing
@@ -585,7 +772,8 @@ def arm_pose(q, side, swing=0.0, flex=8.0, abd=None, fix=True, inward=0.0, wrist
     q["forearm." + side] = to_local("forearm." + side, w_u.inverted() @ w_f)
     q["hand." + side] = to_local("hand." + side, w_f.inverted() @ w_h)
     # 手指骨的 Z 轴对准手心，绕自己的 X 轴正转就是四指往手心弯（骨骼局部旋转，跟着手走）
-    q["fingers." + side] = Quaternion((1.0, 0.0, 0.0), math.radians(FINGER_CURL["relax"] if curl is None else curl))
+    if FINGER_CURL:
+        q["fingers." + side] = Quaternion((1.0, 0.0, 0.0), math.radians(FINGER_CURL["relax"] if curl is None else curl))
 
 
 def leg_pose(q, side, hips_q, dz, ankle, pitch):
@@ -706,7 +894,7 @@ def run_pose(u):
         mid, amp = (r["fwd"] + r["back"]) / 2, (r["fwd"] - r["back"]) / 2
         arm_pose(q, side, swing=mid + amp * k, flex=RUN_FLEX[0] + RUN_FLEX[1] * k, abd=r["abd"] - RUN_ABD_BACK * k,
                  fix=False, inward=RUN_INWARD[0] + RUN_INWARD[1] * k - RUN_INWARD[2] * k * k,
-                 wrist=RUN_WRIST, curl=FINGER_CURL["fist"])
+                 wrist=RUN_WRIST, curl=FINGER_CURL["fist"] if FINGER_CURL else None)
     return q, dz, short
 
 
@@ -783,19 +971,39 @@ DOM = dominant_bones()
 BODY_MASK = np.isin(DOM, ["hips", "spine", "chest", "thigh.L", "thigh.R"])
 REST_PTS = coords()
 HAND_INFO = {}
-HAND_BONES = {side: ["hand." + side, "fingers." + side] for side in ("L", "R")}   # 手掌 + 四指
+HAND_BONES = {side: ["hand." + side] + (["fingers." + side] if FINGER_CURL else []) for side in ("L", "R")}   # 手（+ 四指）
 for side in ("L", "R"):
     hv = REST_PTS[np.isin(DOM, HAND_BONES[side])]
     mu = hv.mean(0)
-    _, _, vt = np.linalg.svd(hv - mu, full_matrices=False)
-    n = vt[2]                                       # 手掌最薄的方向 = 手心法线
-    if n[1] > 0:                                    # 静止姿势手心朝前（-Y）
-        n = -n
-    a = vt[1]                                       # 横跨手掌的方向，大拇指一侧伸得更远
-    proj = (hv - mu) @ a
-    if abs(proj.min()) > abs(proj.max()):
-        a = -a
+    _, sv, vt = np.linalg.svd(hv - mu, full_matrices=False)
+    if sv[2] < 0.42 * sv[0]:          # 最薄方向不到最长方向的 0.42：摊开的手（旧版大摊手 0.31，主角现在的拳头 0.55）
+        # 摊开的手：最薄的方向 = 手心法线（静止姿势手心朝前，-Y）；横跨手掌、伸得更远的一侧是大拇指
+        n = vt[2] if vt[2][1] < 0 else -vt[2]
+        a = vt[1]
+        proj = (hv - mu) @ a
+        if abs(proj.min()) > abs(proj.max()):
+            a = -a
+        kind = "摊开"
+    else:
+        # 拳头没有"最薄的方向"。A 字站姿的模型拳心朝前（主角 v02 从四个方向看过：四指卷起来的一面朝前，
+        # 大拇指在手臂上侧，手背朝后），所以拳心 = 垂直于手臂、朝前；大拇指 = 垂直于手臂、朝上
+        d_ = np.array((arms[side]["tip"] - arms[side]["wrist"]).normalized())
+        n = np.array((0.0, -1.0, 0.0)) - d_ * -d_[1]
+        n /= np.linalg.norm(n)
+        a = np.cross(d_, n)
+        a = a if a[2] > 0 else -a
+        kind = "拳头"
     HAND_INFO[side] = (Vector(n), Vector(a))
+    print("RIG hand %s: %s（主成分 %.3f/%.3f/%.3f），静止姿势手心朝 %s，大拇指朝 %s" % (
+        side, kind, sv[0], sv[1], sv[2], tuple(round(x, 2) for x in n), tuple(round(x, 2) for x in a)))
+# 袖子只查小臂靠手腕的一半（袖口一段）：袖口扎进长袍从外面看得见；靠手肘那一半的宽袖子手臂一放下就贴着腰侧，
+# 夹在手臂和身体中间，从外面看不到，查它会把手臂推得离身体很远
+SLEEVE_IDX = {}
+for side in ("L", "R"):
+    el_, wr_ = arms[side]["elbow"], arms[side]["wrist"]
+    seg = wr_ - el_
+    t_ = (REST_PTS - np.array(el_)) @ np.array(seg) / seg.length_squared
+    SLEEVE_IDX[side] = np.nonzero((DOM == "forearm." + side) & (t_ >= 0.5))[0]
 
 
 def posed_points(q, dz):
@@ -821,7 +1029,7 @@ SLEEVE_GAP = -0.012 * H     # 宽袖子半径约 5 厘米，内侧贴着身体�
 
 
 def arm_gaps(q, dz):
-    """每侧：手的最小有符号距离、袖子（小臂）的最小有符号距离。
+    """每侧：手的最小有符号距离、袖口（小臂靠手腕的一半，见 SLEEVE_IDX）的最小有符号距离。
     正负号看最近那个面的顶点法线（按到最近点的距离加权平均）。只用面法线的话，最近点落在棱上或衣褶里时，
     身体外面的点会被误判成扎进去好几厘米（实测袖子 +0.7 厘米被算成 -5 厘米）。"""
     P, N = posed_points(q, dz)
@@ -829,9 +1037,9 @@ def arm_gaps(q, dz):
     res = {}
     for side in ("L", "R"):
         out = []
-        for bones in (HAND_BONES[side], ["forearm." + side]):
+        for idx_ in (np.nonzero(np.isin(DOM, HAND_BONES[side]))[0], SLEEVE_IDX[side]):
             best = 1e9
-            for k in np.nonzero(np.isin(DOM, bones))[0]:
+            for k in idx_:
                 p = Vector(P[k])
                 loc, _, ti, _ = bvh.find_nearest(p)
                 if loc is None:
