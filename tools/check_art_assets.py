@@ -103,15 +103,17 @@ def main() -> int:
 
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root)
+        # inbox 是作者网页上传的中转区，目录和文件名随意（例如「主角」），整理归档后才检查命名
+        in_inbox = "inbox" in rel.parts
         if p.is_dir():
-            if not DIR_RE.match(p.name):
+            if not in_inbox and not DIR_RE.match(p.name):
                 errors.append(f"目录名不合规（只允许小写字母、数字、下划线）: {rel}")
             continue
         if p.name in IGNORED_NAMES or p.suffix == ".md" or p.name.endswith(".import"):
             continue
-        if " " in p.name:
+        if " " in p.name and not in_inbox:
             errors.append(f"文件名含空格: {rel}")
-        if p.suffix.lower() in (".png", ".glb") and "reference" not in rel.parts and "inbox" not in rel.parts:
+        if p.suffix.lower() in (".png", ".glb") and "reference" not in rel.parts and not in_inbox:
             if not ASSET_RE.match(p.name):
                 errors.append(f"资产文件名不符合命名规则: {rel}")
         size = p.stat().st_size

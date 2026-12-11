@@ -134,6 +134,8 @@ Avoid: any text, letters, logo, watermark, UI; more than one character; multiple
 
 尺寸、朝向、原点不用管：游戏会自动缩放到设定身高、脚底着地、转到正确朝向。动画名字也不用改，名字里带 idle / walk 等常见词就能识别。
 
+**不在网站里绑骨也可以**（主角采用这种方式）：第 3、4、5 步跳过，只导出带贴图、没绑骨的 GLB，上传到 `art/inbox/`，由我用 `tools/rig_character.py` 在 Blender 里减面、绑骨、加待机和走路动画。导出前确认事项见 `CHARACTER_MODEL_SPEC.md` 第 5 节（重点：预览是彩色的；不要开部件拆分）。
+
 ## 4. 发给我之后我做什么
 
 1. 运行 `tools/check_art_assets.py`：报告三角面、动画、骨骼、贴图尺寸，立绘的比例和透明通道。
