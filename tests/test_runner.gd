@@ -41,6 +41,7 @@ func _run() -> void:
 	test_loop_rules()
 	await test_portrait_unit()
 	await test_title_screen()
+	await test_character_model()
 	var fallback_font: Font = ThemeDB.fallback_font
 	_cjk_metrics_ok = absf(fallback_font.get_string_size("幽灵占位", HORIZONTAL_ALIGNMENT_LEFT, -1, 100).x - 400.0) < 60.0
 
@@ -548,6 +549,121 @@ func test_portrait_unit() -> void:
 	ui.dialogue.advance()
 	ui.end_conversation()
 	check(ui.expr_memory.is_empty() and not p.is_showing(), "对话结束：立绘退场、表情重置")
+
+
+## 3D 模型接入：用 Godot 现场生成一个带"Idle""Walk"动画的 GLB（测试用，不是美术资源），
+## 走一遍"登记 → 载入 → 缩放到登记身高 → 脚底着地 → 朝向修正 → 动画切换"的完整流程。
+func test_character_model() -> void:
+	var path := GameState.save_path.get_base_dir().path_join("model_fixture.glb")
+	var err := _write_model_fixture(path)
+	check(err == OK, "测试模型 GLB 已生成（%s）" % error_string(err))
+	ModelData.overrides = {
+		"player": {"path": path, "height": 1.1, "yaw_offset": 180},
+		"judge": {"path": path, "height": 1.55, "yaw_offset": 180},
+		"mengpo": {"path": path + ".missing", "height": 1.2},
+	}
+	var p := ActorPlaceholder.create("player")
+	add_child(p)
+	await get_tree().process_frame
+	check(p.is_model, "登记了模型的角色使用模型而不是占位胶囊体")
+	var box := ModelData.visual_aabb(p.body)
+	check(absf(box.size.y - 1.1) < 0.01, "模型缩放到登记身高 1.1 m（实际 %.3f）" % box.size.y)
+	check(absf(box.position.y) < 0.01, "模型脚底在地面上（最低点 %.3f）" % box.position.y)
+	var c := box.get_center()
+	check(absf(c.x) < 0.02 and absf(c.z) < 0.02, "模型水平居中（%.3f, %.3f）" % [c.x, c.z])
+	var nose: Node3D = p.find_child("Nose", true, false)
+	check(nose != null and p.to_local(nose.global_position).z < -0.05, "glTF 模型面朝 +Z，修正后面朝 Godot 前方 -Z（鼻子 z=%.2f）" % (p.to_local(nose.global_position).z if nose else 0.0))
+	check(p.anim != null and p.anim_idle.to_lower().contains("idle") and p.anim_walk.to_lower().contains("walk"), "识别出待机与走路动画（%s / %s）" % [p.anim_idle, p.anim_walk])
+	if p.anim:
+		check(p.anim.current_animation == p.anim_idle, "静止时播放待机动画（%s）" % p.anim.current_animation)
+		p.set_moving(true)
+		check(p.anim.current_animation == p.anim_walk, "移动时切换到走路动画（%s）" % p.anim.current_animation)
+		p.set_moving(false)
+		check(p.anim.current_animation == p.anim_idle, "停下后回到待机动画")
+		check(p.anim.get_animation(p.anim_walk).loop_mode == Animation.LOOP_LINEAR, "走路动画循环播放")
+	check(absf(p._label.position.y - (1.1 + 0.45)) < 0.001, "头顶文字按模型身高放置")
+	check(not p._label.text.contains("占位"), "正式模型不再标注〔占位〕")
+	p.queue_free()
+	var j := ActorPlaceholder.create("judge")
+	add_child(j)
+	await get_tree().process_frame
+	var jn: Node3D = j.find_child("Nose", true, false)
+	check(j.is_model and jn != null and (jn.global_position - j.global_position).z > 0.05, "NPC 模型默认面向镜头（世界坐标 +Z）")
+	check(absf(ModelData.visual_aabb(j.body).size.y - 1.55) < 0.01, "判官模型缩放到登记身高 1.55 m")
+	j.queue_free()
+	var bad := ActorPlaceholder.create("mengpo")
+	check(not bad.is_model and bad.body is MeshInstance3D, "模型文件不存在时退回占位胶囊体，不报错中断")
+	bad.free()
+	# 主角控制器：按方向键移动时播放走路动画
+	var old: ActorPlaceholder = main.player.visual
+	main.player.remove_child(old)
+	old.queue_free()
+	main.player.visual = ActorPlaceholder.create("player")
+	main.player.add_child(main.player.visual)
+	await get_tree().process_frame
+	main.player.input_enabled = true
+	Input.action_press("move_forward")
+	main.player._physics_process(1.0 / 60.0)
+	var walking: String = main.player.visual.anim.current_animation if main.player.visual.anim else ""
+	Input.action_release("move_forward")
+	main.player.input_enabled = true
+	main.player._physics_process(1.0 / 60.0)
+	main.player.velocity = Vector3.ZERO
+	main.player._physics_process(1.0 / 60.0)
+	var idle: String = main.player.visual.anim.current_animation if main.player.visual.anim else ""
+	check(walking == main.player.visual.anim_walk and idle == main.player.visual.anim_idle, "主角按键移动时走路、松开后待机（%s → %s）" % [walking, idle])
+	# 恢复占位主角，后续流程测试不受影响
+	ModelData.overrides = {}
+	main.player.remove_child(main.player.visual)
+	main.player.visual.queue_free()
+	main.player.visual = ActorPlaceholder.create("player")
+	main.player.add_child(main.player.visual)
+	main.player.input_enabled = false
+	await get_tree().process_frame
+
+
+## 测试用 GLB：2 m 高的盒子身体，+Z 方向有"鼻子"（glTF 规定模型正面朝 +Z），两段动画。
+func _write_model_fixture(path: String) -> Error:
+	var root := Node3D.new()
+	root.name = "Fixture"
+	var body := MeshInstance3D.new()
+	body.name = "Torso"
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.6, 2.0, 0.4)
+	body.mesh = bm
+	body.position = Vector3(0.3, 1.0, -0.2)   # 故意偏离原点，检查自动居中
+	root.add_child(body)
+	body.owner = root
+	var nose := MeshInstance3D.new()
+	nose.name = "Nose"
+	var nm := BoxMesh.new()
+	nm.size = Vector3(0.1, 0.1, 0.1)
+	nose.mesh = nm
+	nose.position = Vector3(0.3, 1.6, 0.05)
+	root.add_child(nose)
+	nose.owner = root
+	var ap := AnimationPlayer.new()
+	ap.name = "AnimationPlayer"
+	root.add_child(ap)
+	ap.owner = root
+	var lib := AnimationLibrary.new()
+	for spec in [["Idle", Vector3(0.3, 1.0, -0.2), Vector3(0.3, 1.02, -0.2)], ["Walk", Vector3(0.3, 1.0, -0.2), Vector3(0.3, 1.0, -0.1)]]:
+		var a := Animation.new()
+		a.length = 1.0
+		var t := a.add_track(Animation.TYPE_POSITION_3D)
+		a.track_set_path(t, NodePath("Torso"))
+		a.position_track_insert_key(t, 0.0, spec[1])
+		a.position_track_insert_key(t, 0.5, spec[2])
+		a.position_track_insert_key(t, 1.0, spec[1])
+		lib.add_animation(spec[0], a)
+	ap.add_animation_library("", lib)
+	var doc := GLTFDocument.new()
+	var st := GLTFState.new()
+	var err := doc.append_from_scene(root, st)
+	if err == OK:
+		err = doc.write_to_filesystem(st, path)
+	root.free()
+	return err
 
 
 ## 标题画面：遮罩显示、3D 头顶文字全部隐藏；离开标题后恢复。

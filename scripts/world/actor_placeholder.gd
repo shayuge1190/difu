@@ -1,13 +1,16 @@
 class_name ActorPlaceholder
 extends Node3D
-## 角色占位模型：胶囊体 + 头顶文字（名字标签、说话标记 ▼、幽灵叫声气泡）。
-## 正式模型到位后在这里替换为导入的 GLB。
+## 场景中的角色：正式模型（data/models.json 登记的 GLB）或占位胶囊体，
+## 加头顶文字（名字标签、说话标记 ▼、幽灵叫声气泡）。
 
 ## 幽灵叫声气泡：身体顶部以上的高度（米）、向外侧偏移的距离（米）、字号。
 ## 数值按 1920×1080 画面实测：气泡不压住主角与另一只幽灵的名字标签（见 tests/test_runner.gd 气泡检查）。
 const BUBBLE_HEIGHT := 0.5
 const BUBBLE_SIDE_OFFSET := 0.65
 const BUBBLE_FONT := 28
+## 动画名关键字（不区分大小写）。AI 建模工具导出的名字不统一，按关键字自动识别。
+const ANIM_IDLE_KEYS := ["idle", "stand", "breath", "wait", "待机"]
+const ANIM_WALK_KEYS := ["walk", "jog", "run", "move", "走"]
 
 var actor_id := ""
 var display_name := ""
@@ -16,13 +19,22 @@ var overlay: Node3D
 ## 气泡偏移方向：-1 向画面左侧，1 向右侧，0 正上方。两只幽灵由 main.gd 按跟随位置设置。
 var bubble_side := 0.0
 var floating := false
+## 身体：正式模型的外层节点，或占位胶囊体。头顶文字按 body_height 放置。
+var body: Node3D
+var body_height := 1.4
+var is_model := false
+var anim: AnimationPlayer
+var anim_idle := ""
+var anim_walk := ""
 
 var _label: Label3D
 var _marker: Label3D
 var _bubble: Label3D
 var _speaking := false
 var _bubble_on := false
+var _moving := false
 var _bob_t := 0.0
+var _body_base_y := 0.0
 
 
 static func create(id: String) -> ActorPlaceholder:
@@ -30,33 +42,28 @@ static func create(id: String) -> ActorPlaceholder:
 	a.actor_id = id
 	var c := StoryData.character_by_id(id)
 	a.display_name = String(c.get("name", id))
-	var height := float(c.get("height", 1.4))
-	var color := Color.from_string(String(c.get("color", "#888888")), Color.GRAY)
 	a.floating = bool(c.get("floating", false))
-	var mi := MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = float(c.get("radius", minf(0.35, height * 0.28)))
-	mesh.height = height
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	if color.a < 1.0:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mesh.material = m
-	mi.mesh = mesh
-	mi.position.y = height / 2.0
-	if bool(c.get("quadruped", false)):
-		mi.rotation_degrees.x = 90
-		mi.position.y = mesh.radius
-	a.add_child(mi)   # 第 0 个子节点必须是模型（漂浮动画与气泡高度都按它计算）
+	a.body_height = float(c.get("height", 1.4))
+	var spec := ModelData.spec(id)
+	if not spec.is_empty():
+		a._build_model(spec)
+	if a.body == null:
+		a._build_capsule(c)
+	a.add_child(a.body)   # 第 0 个子节点是身体
+	a._body_base_y = a.body.position.y + (0.25 if a.floating else 0.0)
 
 	a.overlay = Node3D.new()
 	a.overlay.name = "Overlay"
 	a.add_child(a.overlay)
 
-	a._label = Label3D.new()
 	var ghost := bool(c.get("ghost", false))
-	a._label.text = ("%s〔占位〕" % a.display_name) if ghost else ("%s\n〔占位〕" % a.display_name)
-	a._label.position.y = height + 0.45
+	var tag := "" if a.is_model else "〔占位〕"
+	a._label = Label3D.new()
+	if ghost or a.is_model:
+		a._label.text = a.display_name + tag
+	else:
+		a._label.text = "%s\n%s" % [a.display_name, tag]
+	a._label.position.y = a.body_height + 0.45
 	a._label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	a._label.font_size = 24 if ghost else 48
 	a._label.pixel_size = 0.006
@@ -65,14 +72,95 @@ static func create(id: String) -> ActorPlaceholder:
 
 	a._marker = Label3D.new()
 	a._marker.text = "▼"
-	a._marker.position.y = height + 0.95
+	a._marker.position.y = a.body_height + 0.95
 	a._marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	a._marker.modulate = Color(1, 0.8, 0.3)
 	a._marker.font_size = 64
 	a._marker.pixel_size = 0.006
 	a._marker.visible = false
 	a.overlay.add_child(a._marker)
+
+	# 主角的朝向由移动方向决定；其他角色的正式模型默认面向镜头（+Z）
+	if a.is_model and id != "player":
+		a.rotation.y = PI
 	return a
+
+
+func _build_capsule(c: Dictionary) -> void:
+	var color := Color.from_string(String(c.get("color", "#888888")), Color.GRAY)
+	var mi := MeshInstance3D.new()
+	mi.name = "Body"
+	var mesh := CapsuleMesh.new()
+	mesh.radius = float(c.get("radius", minf(0.35, body_height * 0.28)))
+	mesh.height = body_height
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	if color.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mesh.material = m
+	mi.mesh = mesh
+	mi.position.y = body_height / 2.0
+	if bool(c.get("quadruped", false)):
+		mi.rotation_degrees.x = 90
+		mi.position.y = mesh.radius
+	body = mi
+
+
+## 载入登记的模型：缩放到登记身高、脚底对齐地面、水平居中、旋转到面朝 -Z，并识别待机/走路动画。
+func _build_model(spec: Dictionary) -> void:
+	var model := ModelData.instantiate(String(spec.get("path", "")))
+	if model == null:
+		return
+	var box := ModelData.visual_aabb(model)
+	if box.size.y <= 0.001:
+		push_warning("模型没有可见网格，改用占位胶囊体：%s" % spec.get("path"))
+		model.free()
+		return
+	var h := float(spec.get("height", body_height))
+	var s := h / box.size.y
+	var center := box.get_center()
+	var fit := Node3D.new()
+	fit.name = "Fit"
+	fit.scale = Vector3.ONE * s
+	fit.position = -Vector3(center.x, box.position.y, center.z) * s
+	fit.add_child(model)
+	var pivot := Node3D.new()
+	pivot.name = "Body"
+	pivot.rotation_degrees.y = float(spec.get("yaw_offset", 180.0))
+	pivot.add_child(fit)
+	body = pivot
+	body_height = h
+	is_model = true
+	var players := model.find_children("*", "AnimationPlayer", true, false)
+	if players.is_empty():
+		push_warning("模型没有动画：%s" % spec.get("path"))
+		return
+	anim = players[0]
+	anim_idle = ModelData.pick_animation(anim, ANIM_IDLE_KEYS)
+	anim_walk = ModelData.pick_animation(anim, ANIM_WALK_KEYS)
+	for n in [anim_idle, anim_walk]:
+		if n != "":
+			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+
+
+func _ready() -> void:
+	_apply_anim()
+
+
+## 移动中播放走路动画，静止时播放待机动画（只有正式模型有动画）。
+func set_moving(v: bool) -> void:
+	if v == _moving:
+		return
+	_moving = v
+	_apply_anim()
+
+
+func _apply_anim() -> void:
+	if anim == null or not is_inside_tree():
+		return
+	var target := anim_walk if (_moving and anim_walk != "") else anim_idle
+	if target != "" and anim.current_animation != target:
+		anim.play(target, 0.15)
 
 
 ## 头顶气泡（两只幽灵的叫声）。text 为空时隐藏。
@@ -87,7 +175,7 @@ func show_bubble(text: String) -> void:
 		_bubble.modulate = Color(0.15, 0.15, 0.2)
 		_bubble.outline_modulate = Color(1, 1, 1)
 		_bubble.no_depth_test = true
-		_bubble.position.y = (get_child(0).mesh as CapsuleMesh).height + BUBBLE_HEIGHT
+		_bubble.position.y = body_height + BUBBLE_HEIGHT
 		overlay.add_child(_bubble)
 	_bubble.offset = Vector2(bubble_side * BUBBLE_SIDE_OFFSET / _bubble.pixel_size, 0)
 	_bubble.text = ("（%s）" % text) if text != "" else ""
@@ -114,4 +202,4 @@ func _refresh() -> void:
 func _process(delta: float) -> void:
 	if floating:
 		_bob_t += delta
-		get_child(0).position.y = 0.25 + sin(_bob_t * 2.0) * 0.08 + (get_child(0).mesh as CapsuleMesh).height / 2.0
+		body.position.y = _body_base_y + sin(_bob_t * 2.0) * 0.08

@@ -1,0 +1,7 @@
+{
+  "_note": "3D 角色模型登记表。规范见 docs/production/CHARACTER_MODEL_SPEC.md。path 为空 = 使用占位胶囊体。只登记作者验收过的 art/models/<角色ID>/approved/ 文件。height：游戏内身高（米），模型自动缩放到这个高度。yaw_offset：让模型正面朝向 Godot 前方（-Z）需要旋转的角度，glTF 模型通常面朝 +Z，所以默认 180。",
+  "models": {
+    "player": {"path": "", "height": 1.1, "yaw_offset": 180},
+    "judge": {"path": "", "height": 1.55, "yaw_offset": 180}
+  }
+}

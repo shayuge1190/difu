@@ -1,6 +1,7 @@
 class_name PlayerController
 extends CharacterBody3D
-## 主角（Q 版 3D 可操作角色，当前为占位胶囊体）。WASD / 方向键移动，E 交互。
+## 主角（Q 版 3D 可操作角色）。data/models.json 登记了正式模型时使用模型并播放待机/走路动画，
+## 否则使用占位胶囊体。WASD / 方向键移动，E 交互。
 
 const SPEED := 4.5
 const GRAVITY := 20.0
@@ -34,3 +35,4 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if dir.length() > 0.1:
 		rotation.y = atan2(-dir.x, -dir.y)
+	visual.set_moving(Vector2(velocity.x, velocity.z).length() > 0.2)

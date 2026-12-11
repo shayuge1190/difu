@@ -6,7 +6,7 @@
 
 | 文件 | 结论 | 原因 |
 |---|---|---|
-| `prompts/CH01_CHAR_PROTAGONIST_CONCEPT_v01.md` | 需重写 | 旧提示词写"非人类幽灵气质"。新原稿：主角外表约十一二岁的小孩，戴帽子、有身份令牌 |
+| `prompts/CH01_CHAR_PROTAGONIST_CONCEPT_v01.md` | 已重写（2026-12-11）：见 `docs/production/CH01_UI_SAMPLE_ART_KIT.md` | 旧提示词写"非人类幽灵气质"。新原稿：主角外表约十一二岁的小孩，戴帽子、有身份令牌 |
 | `prompts/CH01_ENV_YANLUO_HALL_CONCEPT_v01.md` | 需重写 | 缺少场景基础设定要求的长红地毯（殿门直通案台）、阎罗王高坐上位、判官立在阶前 |
 | `prompts/CH01_CG_002_FIRST_LOOP_DOG_LUXURY_HOME_v01.md` | 可参考 | 金毛犬、冷漠拒绝主人与新原稿第一幕一致。新原稿还有打翻进口狗粮、张嘴要咬人、乱跑，编号按新 CG 目录改为 `CH01_CG_02_DOG` 的一个镜头 |
 | `prompts/CH01_CG_005_FIRST_LOOP_OX_FARM_LIFE_v01.md` | 不得沿用 | 农家三口（含约 9 岁女儿）是旧设定；新原稿只写"一户普通农家"和"当家的男人" |

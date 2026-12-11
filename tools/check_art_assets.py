@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Check chapter 1 art files for path naming, file size and PNG dimensions.
+"""Check art files: path naming, file size, PNG dimensions, GLB contents.
 
-Usage: python3 tools/check_art_assets.py [root]   (default root: art/chapter_01)
+Usage: python3 tools/check_art_assets.py [root]   (default root: art)
 Exit code 1 if any error is found. Uses only the Python standard library.
+
+GLB report: glTF version, triangle count, animation names, skins, embedded texture sizes.
+Warnings follow docs/production/CHARACTER_MODEL_SPEC.md.
 """
+import json
 import re
 import struct
 import sys
@@ -11,11 +15,17 @@ from pathlib import Path
 
 WARN_BYTES = 50 * 1024 * 1024   # 50 MiB: needs separate review
 ERROR_BYTES = 95 * 1024 * 1024  # stay well below GitHub's 100 MiB hard limit
+MODEL_WARN_BYTES = 30 * 1024 * 1024
+MODEL_MAX_TRIS = 30000
+MAX_TEXTURE = 2048
 
 DIR_RE = re.compile(r"^[a-z0-9_]+$")
-# Asset IDs follow the design doc: [NG2_]CH01_<TYPE>_..._vNN[_candNN].<ext>
-ASSET_RE = re.compile(r"^(NG2_)?CH01_[A-Z0-9_]+_v\d{2}(_cand\d{2})?\.(png|glb)$")
+# Chapter assets: [NG2_]CH01_<TYPE>_..._vNN[_candNN].<ext>
+# Character assets (portraits, models, design sheets): CHAR_<ID>_<KIND>_..._vNN[_candNN].<ext>
+ASSET_RE = re.compile(r"^((NG2_)?CH01|CHAR)_[A-Z0-9_]+_v\d{2}(_cand\d{2})?\.(png|glb)$")
 IGNORED_NAMES = {".gdignore", ".gitkeep"}
+IDLE_KEYS = ("idle", "stand", "breath", "wait")
+WALK_KEYS = ("walk", "jog", "run", "move")
 
 
 def png_size(path: Path):
@@ -29,8 +39,66 @@ def png_size(path: Path):
     return width, height, has_alpha
 
 
+def image_bytes_size(b: bytes):
+    """(width, height) of PNG or JPEG bytes, or None."""
+    if b[:8] == b"\x89PNG\r\n\x1a\n" and len(b) >= 24:
+        return struct.unpack(">II", b[16:24])
+    if b[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(b):
+            if b[i] != 0xFF:
+                i += 1
+                continue
+            marker = b[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                h, w = struct.unpack(">HH", b[i + 5:i + 9])
+                return w, h
+            seg_len = struct.unpack(">H", b[i + 2:i + 4])[0]
+            i += 2 + seg_len
+    return None
+
+
+def glb_info(path: Path):
+    data = path.read_bytes()
+    if len(data) < 20 or data[:4] != b"glTF":
+        return None
+    version = struct.unpack("<I", data[4:8])[0]
+    off, js, bin_chunk = 12, None, b""
+    while off + 8 <= len(data):
+        clen, ctype = struct.unpack("<II", data[off:off + 8])
+        off += 8
+        chunk = data[off:off + clen]
+        off += clen
+        if ctype == 0x4E4F534A:
+            js = json.loads(chunk.decode("utf-8"))
+        elif ctype == 0x004E4942:
+            bin_chunk = chunk
+    if js is None:
+        return None
+    acc = js.get("accessors", [])
+    tris = 0
+    for mesh in js.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            if prim.get("mode", 4) != 4:
+                continue
+            if "indices" in prim:
+                tris += acc[prim["indices"]]["count"] // 3
+            elif "POSITION" in prim.get("attributes", {}):
+                tris += acc[prim["attributes"]["POSITION"]]["count"] // 3
+    anims = [a.get("name", "#%d" % i) for i, a in enumerate(js.get("animations", []))]
+    images = []
+    for im in js.get("images", []):
+        if "bufferView" in im:
+            bv = js["bufferViews"][im["bufferView"]]
+            start = bv.get("byteOffset", 0)
+            images.append(image_bytes_size(bin_chunk[start:start + bv["byteLength"]]))
+        else:
+            images.append(None)
+    return {"version": version, "tris": tris, "anims": anims, "skins": len(js.get("skins", [])), "images": images}
+
+
 def main() -> int:
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else "art/chapter_01")
+    root = Path(sys.argv[1] if len(sys.argv) > 1 else "art")
     errors, warnings = [], []
 
     for p in sorted(root.rglob("*")):
@@ -45,7 +113,7 @@ def main() -> int:
             errors.append(f"文件名含空格: {rel}")
         if p.suffix.lower() in (".png", ".glb") and "reference" not in rel.parts:
             if not ASSET_RE.match(p.name):
-                errors.append(f"资产文件名不符合 CH01_..._vNN[_candNN] 规则: {rel}")
+                errors.append(f"资产文件名不符合命名规则: {rel}")
         size = p.stat().st_size
         if size >= ERROR_BYTES:
             errors.append(f"文件过大 {size / 2**20:.1f} MiB（上限 95 MiB）: {rel}")
@@ -58,10 +126,38 @@ def main() -> int:
                 continue
             w, h, alpha = info
             ratio = w / h
-            line = f"{rel}: {w}x{h}, 比例 {ratio:.3f}, 透明通道={'有' if alpha else '无'}, {size / 2**20:.2f} MiB"
-            print(line)
+            print(f"{rel}: {w}x{h}, 比例 {ratio:.3f}, 透明通道={'有' if alpha else '无'}, {size / 2**20:.2f} MiB")
             if "cg" in rel.parts and (abs(ratio - 16 / 9) > 0.01 or w < 1920):
                 warnings.append(f"CG 不是 16:9 或宽度 < 1920: {rel} ({w}x{h})")
+            if "_PORTRAIT_" in p.name:
+                if abs(ratio - 2 / 3) > 0.01:
+                    warnings.append(f"立绘不是 2:3: {rel} ({w}x{h})")
+                if not alpha:
+                    warnings.append(f"立绘没有透明通道: {rel}")
+        if p.suffix.lower() == ".glb":
+            info = glb_info(p)
+            if info is None:
+                errors.append(f"不是有效的 GLB: {rel}")
+                continue
+            imgs = ", ".join("%dx%d" % s if s else "未知格式" for s in info["images"]) or "无"
+            print(f"{rel}: glTF {info['version']}, {info['tris']} 三角面, 骨骼 {info['skins']} 套, "
+                  f"动画 {info['anims'] or '无'}, 贴图 {imgs}, {size / 2**20:.2f} MiB")
+            if info["version"] != 2:
+                errors.append(f"GLB 不是 glTF 2.0: {rel}")
+            if info["tris"] > MODEL_MAX_TRIS:
+                warnings.append(f"三角面 {info['tris']} 超过 {MODEL_MAX_TRIS}: {rel}")
+            if size > MODEL_WARN_BYTES:
+                warnings.append(f"模型超过 30 MiB: {rel}")
+            for s in info["images"]:
+                if s and max(s) > MAX_TEXTURE:
+                    warnings.append(f"贴图 {s[0]}x{s[1]} 超过 {MAX_TEXTURE}: {rel}")
+            names = [a.lower() for a in info["anims"]]
+            if not any(k in n for n in names for k in IDLE_KEYS):
+                warnings.append(f"没有找到待机动画（名称含 idle/stand 等）: {rel}")
+            if not any(k in n for n in names for k in WALK_KEYS):
+                warnings.append(f"没有找到走路动画（名称含 walk 等）: {rel}")
+            if info["skins"] == 0:
+                warnings.append(f"模型没有骨骼（未绑定）: {rel}")
 
     for w in warnings:
         print("WARN ", w)
