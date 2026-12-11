@@ -147,7 +147,7 @@ static func _box(root: Node3D, size: Vector3, pos: Vector3, color: Color, collid
 		_collider(root, size, pos)
 
 
-static func _cyl(root: Node3D, radius: float, height: float, pos: Vector3, color: Color, collide := true, emissive := false) -> void:
+static func _cyl(root: Node3D, radius: float, height: float, pos: Vector3, color: Color, collide := true, emissive := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius
@@ -167,7 +167,7 @@ static func _cyl(root: Node3D, radius: float, height: float, pos: Vector3, color
 		body.add_child(shape)
 		body.position = pos
 		root.add_child(body)
-
+	return mi
 
 static func _collider(root: Node3D, size: Vector3, pos: Vector3) -> void:
 	var body := StaticBody3D.new()

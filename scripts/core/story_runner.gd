@@ -153,8 +153,12 @@ func _exec(s: Dictionary, this_pc: int) -> void:
 			log_event("%s:%s" % [op, String(s.get("who", s.get("speaker", "")))])
 			await main.present_line(op, s)
 		"quest":
+			var prev := current_quest
 			current_quest = String(s.get("text", ""))
-			main.ui.set_quest(current_quest)
+			if current_quest == "" and prev != "":
+				main.ui.show_quest_done(prev, main.time_scale)   # 任务完成：短暂提示后清空
+			else:
+				main.ui.set_quest(current_quest)
 			log_event("quest:" + current_quest)
 			GameState.set_checkpoint(main.snapshot(chapter_id, this_pc, current_quest))
 		"hint":

@@ -6,8 +6,11 @@ extends Node3D
 ## 幽灵叫声气泡：身体顶部以上的高度（米）、向外侧偏移的距离（米）、字号。
 ## 数值按 1920×1080 画面实测：气泡不压住主角与另一只幽灵的名字标签（见 tests/test_runner.gd 气泡检查）。
 const BUBBLE_HEIGHT := 0.5
-const BUBBLE_SIDE_OFFSET := 0.65
+const BUBBLE_SIDE_OFFSET := 0.9
 const BUBBLE_FONT := 28
+## 名字标签字号（单行）。2026-12-11 实机验收：两行 48 号的主角标签过大，改为单行。
+const NAME_FONT := 28
+const GHOST_NAME_FONT := 24
 ## 动画名关键字（不区分大小写）。AI 建模工具导出的名字不统一，按关键字自动识别。
 const ANIM_IDLE_KEYS := ["idle", "stand", "breath", "wait", "待机"]
 const ANIM_WALK_KEYS := ["walk", "jog", "run", "move", "走"]
@@ -59,13 +62,10 @@ static func create(id: String) -> ActorPlaceholder:
 	var ghost := bool(c.get("ghost", false))
 	var tag := "" if a.is_model else "〔占位〕"
 	a._label = Label3D.new()
-	if ghost or a.is_model:
-		a._label.text = a.display_name + tag
-	else:
-		a._label.text = "%s\n%s" % [a.display_name, tag]
+	a._label.text = a.display_name + tag
 	a._label.position.y = a.body_height + 0.45
 	a._label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	a._label.font_size = 24 if ghost else 48
+	a._label.font_size = GHOST_NAME_FONT if ghost else NAME_FONT
 	a._label.pixel_size = 0.006
 	a._label.outline_size = 8
 	a.overlay.add_child(a._label)

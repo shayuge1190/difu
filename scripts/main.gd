@@ -22,6 +22,7 @@ var guest_ids: Array = []
 var followers: Array = []
 var ghosts: Array = []
 var teleport_pos = null
+var teleport_marker: MeshInstance3D
 var time_scale := 1.0
 var in_title := false
 var _nearest := ""
@@ -89,7 +90,15 @@ func _ready() -> void:
 
 # ---- 每帧：输入开关、交互提示、镜头、跟随 ----
 
+## 3D 头顶文字当前是否显示。标题画面和任何菜单打开时隐藏，避免文字从菜单缝隙或背后透出。
+var _overlays_shown := true
+
+
 func _process(delta: float) -> void:
+	var want_overlays := not in_title and not ui.choice.is_open
+	if want_overlays != _overlays_shown:
+		_overlays_shown = want_overlays
+		set_world_overlays_visible(want_overlays)
 	var free := runner.is_free_roam() and not ui.is_modal_open() and not cg.playing and not in_title and not transitioning
 	if free and not player.input_enabled:
 		ui.end_conversation()
@@ -297,8 +306,10 @@ func change_location(id: String) -> void:
 	current_location = id
 	env.environment.background_color = info.bg
 	teleport_pos = info.teleport
+	teleport_marker = null
 	if teleport_pos != null:
-		LocationBuilder._cyl(world, 0.7, 0.05, teleport_pos, Color(0.4, 0.9, 1.0, 0.6), false, true)
+		teleport_marker = LocationBuilder._cyl(world, 0.7, 0.05, teleport_pos, Color(0.4, 0.9, 1.0, 0.6), false, true)
+		teleport_marker.visible = not in_title
 	_spots = info.spots
 	player.global_position = info.spawn
 	player.velocity = Vector3.ZERO
@@ -464,7 +475,10 @@ func _on_chapter_finished(chapter_id: String, ending: String) -> void:
 ## 标题画面：隐藏所有 3D 头顶文字，菜单后方加暗色遮罩，避免 3D 名字标签透过菜单按钮显示。
 func set_title_mode(on: bool) -> void:
 	ui.set_title_backdrop(on)
+	_overlays_shown = not on
 	set_world_overlays_visible(not on)
+	if teleport_marker:
+		teleport_marker.visible = not on   # 标题画面不显示传送点（实机验收：抢视线）
 
 
 func set_world_overlays_visible(v: bool) -> void:

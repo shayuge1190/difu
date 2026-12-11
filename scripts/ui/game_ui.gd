@@ -90,8 +90,27 @@ func refresh_status() -> void:
 	status_label.text = "第 %d 周目 · 轮回点 %d" % [GameState.playthrough, GameState.loop_points]
 
 
+var _quest_serial := 0
+## 显示过的任务文字记录（调试与测试用）
+var quest_log: Array = []
+
+
 func set_quest(text: String) -> void:
+	_quest_serial += 1
 	quest_label.text = ("任务：" + text) if text != "" else ""
+	if text != "":
+		quest_log.append(quest_label.text)
+
+
+## 任务完成时显示"任务完成：……"约 2.5 秒，然后清空（期间有新任务则直接显示新任务）。
+func show_quest_done(prev: String, time_scale: float = 1.0) -> void:
+	_quest_serial += 1
+	var serial := _quest_serial
+	quest_label.text = "任务完成：" + prev
+	quest_log.append(quest_label.text)
+	await get_tree().create_timer(maxf(2.5 / maxf(time_scale, 0.01), 0.05)).timeout
+	if serial == _quest_serial:
+		quest_label.text = ""
 
 
 func set_hint(text: String) -> void:

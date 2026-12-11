@@ -73,9 +73,13 @@ func _run() -> void:
 	check(swaps >= 5, "UI 样板：主角与判官之间立绘切换 %d 次" % swaps)
 	check(_cam_bad.is_empty(), "对话镜头：对话双方距离正常且都在镜头前方（违反 %d 句，例如 %s）" % [_cam_bad.size(), _cam_bad.slice(0, 3)])
 	check(_cam_checked > 20, "对话镜头检查过 %d 句" % _cam_checked)
-	check(_line("这…… 这是刚才那个投胎成狗的老板？").get("quest", "x") == "", "ch01：到达奈何桥后「前往奈何桥」任务已清空（回阎罗殿看 CG 时不再显示）")
-	check(_line("老大…… 那个…… 孟婆大人让我跟您说……").get("quest", "x") == "", "ch01：回阎罗殿复命后「返回阎罗殿复命」任务已清空")
+	check(not String(_line("这…… 这是刚才那个投胎成狗的老板？").get("quest", "任务：")).begins_with("任务："), "ch01：到达奈何桥后「前往奈何桥」不再作为当前任务显示（回阎罗殿看 CG 时）")
+	check(not String(_line("老大…… 那个…… 孟婆大人让我跟您说……").get("quest", "任务：")).begins_with("任务："), "ch01：回阎罗殿复命后「返回阎罗殿复命」不再作为当前任务显示")
 	check(_line("镜头落向判官").get("quest", "x") == "", "ch01：结尾（隐藏分支选项之前）不再显示任务")
+	var ql: Array = main.ui.quest_log
+	check(ql.has("任务完成：前往奈何桥") and ql.has("任务完成：返回阎罗殿复命"), "ch01：任务完成时短暂显示「任务完成：……」")
+	var lab: Label3D = main.player.visual._label
+	check(not lab.text.contains("\n") and lab.font_size <= 28, "主角名字标签为单行小字（%d 号）" % lab.font_size)
 
 	await run_loop_suite("ch02", "ch02_future", "直接回家", ["老大，那能不能不扣我工资？", "返回轮回殿", "映未来"],
 		["CH02_CG_01_MEMORY", "CH02_CG_02_PRESENT"], "CH02_CG_03_HIDDEN_FUTURE")
@@ -420,11 +424,15 @@ func screen_pos(p: Vector3) -> Vector3:
 
 
 ## 广告牌文字在画面上的矩形，按字体排版尺寸计算（Label3D.get_aabb() 对广告牌会扩成立方体，不能用）。
+## 留余量：不同系统的中文字体尺寸不同（第 2 轮作者 Windows 实机比沙箱略大），文字按 ×1.25 计算，描边按两侧计算。
+const TEXT_SAFETY := 1.25
+
+
 func text_rect(l: Label3D) -> Rect2:
 	var sp := screen_pos(l.global_position)
 	var ppm: float = SCREEN.y / (2.0 * sp.z * tan(deg_to_rad(main.camera.fov) / 2.0))
 	var f: Font = l.font if l.font else ThemeDB.fallback_font
-	var sz: Vector2 = f.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_CENTER, -1, l.font_size) + Vector2(l.outline_size, l.outline_size)
+	var sz: Vector2 = f.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_CENTER, -1, l.font_size) * TEXT_SAFETY + Vector2(l.outline_size, l.outline_size) * 2.0
 	var px: Vector2 = sz * l.pixel_size * ppm
 	var off := Vector2(l.offset.x, -l.offset.y) * l.pixel_size * ppm
 	return Rect2(Vector2(sp.x, sp.y) + off - px / 2.0, px)
@@ -452,14 +460,14 @@ func place_camera(t: float) -> void:
 ## 幽灵气泡布局：气泡不压住任何其他头顶文字；对话镜头下气泡不被右侧立绘或底部对话框挡住。
 func _check_bubble_layout(r: Dictionary) -> void:
 	_bubble_checked += 1
-	for t in [0.0, 0.5, 1.0]:
+	for t in [0.0, 0.25, 0.5, 0.75, 1.0]:
 		place_camera(t)
 		var texts := overlay_texts()
 		for e in texts:
 			var g = e[1]
 			if not main.ghosts.any(func(x): return x._bubble == g):
 				continue
-			var br: Rect2 = text_rect(g).grow(4)
+			var br: Rect2 = text_rect(g).grow(6)
 			for o in texts:
 				if o[1] != g and br.intersects(text_rect(o[1])):
 					_portrait_errors.append("幽灵气泡「%s」压住 %s 的「%s」（镜头 t=%.1f）" % [g.text, o[0], String(o[1].text).replace("\n", ""), t])
@@ -540,8 +548,13 @@ func test_portrait_unit() -> void:
 	for b in ui.choice.get_children():
 		if b is Button:
 			check(screen.encloses(b.get_global_rect()), "选项按钮在屏幕内：%s %s" % [b.text, b.get_global_rect()])
+			var sb := b.get_theme_stylebox("normal") as StyleBoxFlat
+			check(sb != null and sb.bg_color.a >= 0.9, "选项按钮背景接近不透明，3D 文字不会透出（alpha %.2f）" % (sb.bg_color.a if sb else 0.0))
+	check(overlay_texts().is_empty(), "菜单打开时隐藏 3D 头顶文字（实际 %d 个）" % overlay_texts().size())
 	ui.choice.pick(0)
 	await get_tree().process_frame
+	await get_tree().process_frame
+	check(overlay_texts().size() >= 3, "菜单关闭后 3D 头顶文字恢复")
 	ui.present_line("say", {"speaker": "judge", "text": "占位"})
 	# 旁白隐藏立绘
 	ui.present_line("narr", {"text": "旁白测试"})
@@ -674,6 +687,7 @@ func test_title_screen() -> void:
 	check(main.in_title and main.ui.choice.is_open, "标题菜单已打开")
 	check(main.ui.title_backdrop.visible, "标题画面显示暗色遮罩")
 	check(overlay_texts().is_empty(), "标题画面不显示 3D 头顶文字（实际 %d 个）" % overlay_texts().size())
+	check(main.teleport_marker != null and not main.teleport_marker.visible, "标题画面不显示传送点")
 	var screen := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
 	check(screen.encloses(main.ui.choice.get_global_rect()), "标题菜单完整显示在屏幕内")
 	var idx := -1
@@ -687,6 +701,7 @@ func test_title_screen() -> void:
 	await get_tree().process_frame
 	check(not main.in_title and not main.ui.title_backdrop.visible, "选择新游戏后离开标题，遮罩隐藏")
 	check(overlay_texts().size() >= 3, "离开标题后主角与两只幽灵的名字标签恢复显示")
+	check(main.teleport_marker != null and main.teleport_marker.visible, "离开标题后传送点恢复显示")
 	main.runner.stop()
 	for i in 120:
 		if main.ui.dialogue.is_open:
