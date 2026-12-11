@@ -18,6 +18,7 @@
 
 流程：合并网格 → 转成面朝 -Y（导出 glTF 后为 +Z）→ 脚底落地、水平居中 → 减面
 → 从网格测量手臂和腿的位置 → 建骨架 → 自动权重（失败的顶点从最近的已绑定顶点补）
+→ 每只手加一根整块手指骨（四指，按位置分权重）
 → 按"手和袖子不穿进身体、长袍、挎包"自动求手臂角度 → 待机 Idle、原地走路 Walk、原地跑步 Run 三段动画 → 导出 GLB。
 
 走路和跑步按游戏里的移动速度生成：支撑脚相对身体向后移动的速度正好等于移动速度，
@@ -282,6 +283,80 @@ if opts.get("--rigid"):
         if W[k].sum() < 1e-4:
             W[k, col["hips"]] = 1.0
     print("RIG rigid parts %s: %d verts -> torso" % ([body.data.materials[i].name for i in mats], len(rv)))
+
+# 手指：每只手加一根整块的手指骨 fingers.L / fingers.R（掌指关节 → 指尖），四指一起弯，大拇指仍跟手掌走。
+# 这两根骨骼不参加 Blender 自动权重，权重在这里按位置算：沿"手腕 → 指尖"方向，掌指关节前后一段平滑过渡。
+# 掌指关节从网格找：只留手上离手腕超过 t0 的顶点，网格连通块（每块至少 4 个顶点）有 3 块以上时四指已经分开，
+# 这个 t0 就是指缝；关节在指缝往手腕方向退 FINGER_PIVOT_BACK 倍手长。贴图坐标（UV）不动，只改权重。
+FINGER_PIVOT_BACK = 0.10
+FINGER_BLEND = (0.06, 0.08)        # 关节前、后过渡段的长度（手长的倍数）：前面 0 → 后面 1
+adj = [[] for _ in range(nv)]
+for e in body.data.edges:
+    a_, b_ = e.vertices
+    adj[a_].append(b_)
+    adj[b_].append(a_)
+
+
+def components(verts):
+    """verts 在网格上连成的块（只沿 verts 之间的边走）。"""
+    keep, seen, out = set(verts), set(), []
+    for v in verts:
+        if v in seen:
+            continue
+        stack, comp = [v], []
+        seen.add(v)
+        while stack:
+            x = stack.pop()
+            comp.append(x)
+            for y in adj[x]:
+                if y in keep and y not in seen:
+                    seen.add(y)
+                    stack.append(y)
+        out.append(comp)
+    return out
+
+
+W = np.hstack([W, np.zeros((nv, 2))])
+for side in ("L", "R"):
+    names.append("fingers." + side)
+    col["fingers." + side] = len(names) - 1
+FINGERS = {}
+for side in ("L", "R"):
+    a = arms[side]
+    d = (a["tip"] - a["wrist"]).normalized()
+    hand_len = (a["tip"] - a["wrist"]).length
+    tv = (p - np.array(a["wrist"])) @ np.array(d)
+    hk = np.nonzero(W.argmax(1) == col["hand." + side])[0]
+    web = 0.75 * hand_len
+    for f0 in np.arange(0.40, 0.96, 0.01):
+        if sum(len(c) >= 4 for c in components(hk[tv[hk] > f0 * hand_len].tolist())) >= 3:
+            web = f0 * hand_len
+            break
+    piv = web - FINGER_PIVOT_BACK * hand_len
+    t0, t1 = piv - FINGER_BLEND[0] * hand_len, piv + FINGER_BLEND[1] * hand_len
+    tip_v = int(hk[np.argmax(tv[hk])])
+    fing = np.array(next(c for c in components(hk[tv[hk] > t0].tolist()) if tip_v in c))   # 伸过 t0 的大拇指是另一块，不算
+    x = np.clip((tv[fing] - t0) / (t1 - t0), 0.0, 1.0)
+    w = x * x * (3 - 2 * x)
+    jh, jf = col["hand." + side], col["fingers." + side]
+    W[fing, jf] = W[fing, jh] * w
+    W[fing, jh] *= 1 - w
+    # 手心法线：手上顶点最薄的方向（静止姿势手心朝前）。手指骨的 Z 轴对准它，绕骨骼 X 轴正转 = 四指往手心弯
+    hv = p[hk] - p[hk].mean(0)
+    nrm = Vector(np.linalg.svd(hv, full_matrices=False)[2][2])
+    if nrm.y > 0:
+        nrm = -nrm
+    FINGERS[side] = (a["wrist"] + d * piv, a["tip"].copy(), (nrm - d * nrm.dot(d)).normalized())
+    print("RIG fingers %s: 指缝 %.2f、掌指关节 %.2f（手长的倍数，从手腕算），%d 个顶点跟手指弯" % (
+        side, web / hand_len, piv / hand_len, int((w > 1e-3).sum())))
+bpy.ops.object.mode_set(mode='EDIT')
+for side, (head_, tail_, nrm) in FINGERS.items():
+    b = rig.data.edit_bones.new("fingers." + side)
+    b.head, b.tail = head_, tail_
+    b.align_roll(nrm)
+    b.parent = rig.data.edit_bones["hand." + side]
+    b.use_deform = True
+bpy.ops.object.mode_set(mode='OBJECT')
 # 每个顶点最多 4 根骨骼、归一化
 order = np.argsort(-W, axis=1)
 np.put_along_axis(W, order[:, 4:], 0.0, axis=1)
@@ -453,11 +528,18 @@ ARM = {"abd": 10.0, "pron_fore": 60.0, "pron_hand": 30.0}
 # 待机、走路时挎包那侧的防穿模微调（5b 节自动求，按"从正面看改动最小"的顺序试）：
 #   swing 整条手臂前后偏一点（度，向前为正）；abd 多外展；arc 往前摆时每摆 1° 再向外绕多少度
 ARM_FIX = {"L": {"swing": 0.0, "abd": 0.0, "arc": 0.0}, "R": {"swing": 0.0, "abd": 0.0, "arc": 0.0}}
-# 跑步：大臂贴身前后摆，手肘稳定 85° 左右的 L 形，小臂朝正前方。不叠加 ARM_FIX。
-#   abd：外展，左右相同（5b 节按没挂挎包那侧的间隙求最小值）
+# 跑步：握拳贴身轻快跑。小拳头在肚子到胸口之间前后摆，小臂往身体中线收。不叠加 ARM_FIX。
+# 下面的 k 是摆动相位：+1 = 往前摆到头，0 = 中间，-1 = 往后摆到头。
+#   abd：摆到中间时的外展，左右相同（5b 节按没挂挎包那侧的间隙求最小值）；往后摆时多外展、往前摆时少外展 RUN_ABD_BACK·k
 #   back / fwd：大臂往后、往前摆到头的角度（相对胸腔）。挎包挡在手往后摆的路线上时，那一侧的 back 收小（5b 节自动求）
-RUN_ARM = {side: {"abd": 10.0, "back": -28.0, "fwd": 32.0} for side in ("L", "R")}
-RUN_FLEX = 85.0
+#   摆动中心在 +16°：手肘 70°～75° 时，拳头再往后摆就会碰到往前抬的大腿和被它顶起的长袍
+RUN_ARM = {side: {"abd": 10.0, "back": -8.0, "fwd": 40.0} for side in ("L", "R")}
+RUN_ABD_BACK = 8.0
+RUN_FLEX = (72.5, -2.5)         # 屈肘 = 72.5° − 2.5°·k：往后摆到头 75°，往前 70°
+RUN_INWARD = (22.0, 8.0, 10.0)  # 小臂绕大臂轴往身体中线转 = 22° + 8°·k − 10°·k²（肩内旋，肘角不变）：
+                                # 往前摆和中间收得多，往后摆到头只收 4°，拳头从胯前侧过去，不碰大腿
+RUN_WRIST = 6.0                 # 手腕往手心一侧略扣（度）
+FINGER_CURL = {"relax": 32.0, "fist": 80.0}   # 四指往手心弯（度）：待机、走路自然放松；跑步握成小拳头
 WALK_SWING = 12.0   # 走路摆臂幅度（度，相对胸腔，前后各这么多），两臂相同；每秒 4.6 步，摆幅小一点更利落
 
 
@@ -468,9 +550,11 @@ def basis(y, z):
     return Matrix((y.cross(z), y, z)).transposed()
 
 
-def arm_pose(q, side, swing=0.0, flex=8.0, abd=None, fix=True):
-    """swing：大臂前后摆（度，向前为正，相对胸腔）；flex：屈肘（度）；abd：外展（度，默认 ARM["abd"]）。手腕伸直。
-    fix：待机、走路时叠加 ARM_FIX（挎包那侧的偏摆、外展、往前摆时向外绕）；跑步另有 RUN_ARM，不叠加。"""
+def arm_pose(q, side, swing=0.0, flex=8.0, abd=None, fix=True, inward=0.0, wrist=0.0, curl=None):
+    """swing：大臂前后摆（度，向前为正，相对胸腔）；flex：屈肘（度）；abd：外展（度，默认 ARM["abd"]）。
+    fix：待机、走路时叠加 ARM_FIX（挎包那侧的偏摆、外展、往前摆时向外绕）；跑步另有 RUN_ARM，不叠加。
+    inward：小臂绕大臂轴往身体中线转（肩内旋，度），肘角不变；wrist：手腕往手心一侧弯（度）；
+    curl：四指往手心弯（度，默认 FINGER_CURL["relax"]）。"""
     s = 1.0 if side == "L" else -1.0
     a_deg = ARM["abd"] if abd is None else abd
     sw = swing
@@ -486,14 +570,22 @@ def arm_pose(q, side, swing=0.0, flex=8.0, abd=None, fix=True):
     a_f = a * math.cos(math.radians(flex))     # 屈肘越多小臂越朝正前：伸直时与大臂同线，屈 90° 时正对前方
     f = r_f @ Vector((s * math.sin(a_f), 0.0, -math.cos(a_f)))              # 小臂方向
     palm0 = r_f @ Vector((0.0, -1.0, 0.0))                                  # 未旋前时手心朝向（A 字姿势手心朝前）
+    if inward:
+        r_in = rot(u, s * inward)              # 左臂绕大臂轴正转、右臂反转都是往里
+        f, palm0 = r_in @ f, r_in @ palm0
     b_f = basis(f, rot(f, s * ARM["pron_fore"]) @ palm0)
-    b_h = basis(f, rot(f, s * (ARM["pron_fore"] + ARM["pron_hand"])) @ palm0)
+    pz = rot(f, s * (ARM["pron_fore"] + ARM["pron_hand"])) @ palm0         # 旋前后的手心朝向
+    pz = (pz - f * pz.dot(f)).normalized()
+    wr = math.radians(wrist)
+    b_h = basis(f * math.cos(wr) + pz * math.sin(wr), pz * math.cos(wr) - f * math.sin(wr))
     w_u = (b_u @ rest("upper_arm." + side).inverted()).to_quaternion()
     w_f = (b_f @ rest("forearm." + side).inverted()).to_quaternion()
     w_h = (b_h @ rest("hand." + side).inverted()).to_quaternion()
     q["upper_arm." + side] = to_local("upper_arm." + side, w_u)
     q["forearm." + side] = to_local("forearm." + side, w_u.inverted() @ w_f)
     q["hand." + side] = to_local("hand." + side, w_f.inverted() @ w_h)
+    # 手指骨的 Z 轴对准手心，绕自己的 X 轴正转就是四指往手心弯（骨骼局部旋转，跟着手走）
+    q["fingers." + side] = Quaternion((1.0, 0.0, 0.0), math.radians(FINGER_CURL["relax"] if curl is None else curl))
 
 
 def leg_pose(q, side, hips_q, dz, ankle, pitch):
@@ -608,11 +700,13 @@ def run_pose(u):
     short = 0.0
     for side, (a, p, on) in feet.items():
         short = max(short, leg_pose(q, side, hq, dz, a, p))
-    # 大臂贴身，在 back..fwd 之间按正弦前后摆（默认 -28°..+32°，即 ±30°）；手肘 85° 左右的 L 形，往前摆到头时多弯 2°
+    # 握拳贴身轻快跑：大臂在 back..fwd 之间按正弦前后摆（默认 -8°..+40°，即以 +16° 为中心 ±24°），参数见 RUN_ARM 上面的说明
     for side, k in (("L", -c), ("R", c)):
         r = RUN_ARM[side]
         mid, amp = (r["fwd"] + r["back"]) / 2, (r["fwd"] - r["back"]) / 2
-        arm_pose(q, side, swing=mid + amp * k, flex=RUN_FLEX + 2.0 * k, abd=r["abd"], fix=False)
+        arm_pose(q, side, swing=mid + amp * k, flex=RUN_FLEX[0] + RUN_FLEX[1] * k, abd=r["abd"] - RUN_ABD_BACK * k,
+                 fix=False, inward=RUN_INWARD[0] + RUN_INWARD[1] * k - RUN_INWARD[2] * k * k,
+                 wrist=RUN_WRIST, curl=FINGER_CURL["fist"])
     return q, dz, short
 
 
@@ -689,8 +783,9 @@ DOM = dominant_bones()
 BODY_MASK = np.isin(DOM, ["hips", "spine", "chest", "thigh.L", "thigh.R"])
 REST_PTS = coords()
 HAND_INFO = {}
+HAND_BONES = {side: ["hand." + side, "fingers." + side] for side in ("L", "R")}   # 手掌 + 四指
 for side in ("L", "R"):
-    hv = REST_PTS[DOM == "hand." + side]
+    hv = REST_PTS[np.isin(DOM, HAND_BONES[side])]
     mu = hv.mean(0)
     _, _, vt = np.linalg.svd(hv - mu, full_matrices=False)
     n = vt[2]                                       # 手掌最薄的方向 = 手心法线
@@ -734,9 +829,9 @@ def arm_gaps(q, dz):
     res = {}
     for side in ("L", "R"):
         out = []
-        for bn in ("hand." + side, "forearm." + side):
+        for bones in (HAND_BONES[side], ["forearm." + side]):
             best = 1e9
-            for k in np.nonzero(DOM == bn)[0]:
+            for k in np.nonzero(np.isin(DOM, bones))[0]:
                 p = Vector(P[k])
                 loc, _, ti, _ = bvh.find_nearest(p)
                 if loc is None:
@@ -764,8 +859,15 @@ def check_pose(label, q, dz):
         n, a = D @ HAND_INFO[side][0], D @ HAND_INFO[side][1]
         medial = Vector((-1, 0, 0)) if side == "L" else Vector((1, 0, 0))
         fdir = (pb["forearm." + side].tail - pb["forearm." + side].head).normalized()
-        out.append("%s: 手心朝内偏差 %.0f°（朝前 %.2f，朝上 %.2f），拇指朝前 %.2f，小臂朝向(%.2f,%.2f,%.2f)，手/袖离身体 %.3f/%.3f" % (
-            side, math.degrees(n.angle(medial)), -n.y, n.z, -a.y, fdir.x, -fdir.y, fdir.z, hand, sleeve))
+        udir = (pb["upper_arm." + side].tail - pb["upper_arm." + side].head).normalized()
+        # 小臂在胸腔坐标里的水平朝向：从正前方往身体中线偏多少度（正 = 往里收）
+        C = pb["chest"].matrix.to_3x3().normalized() @ rest("chest").inverted()
+        fc = C.inverted() @ fdir
+        s_ = 1.0 if side == "L" else -1.0
+        inward = ("，小臂往里收 %+.0f°" % math.degrees(math.atan2(-s_ * fc.x, -fc.y))) if label.startswith("run") else ""
+        out.append("%s: 手心朝内偏差 %.0f°，拇指朝前 %.2f，屈肘 %.0f°%s（胸腔坐标小臂朝向 %.2f,%.2f,%.2f），手/袖离身体 %.3f/%.3f" % (
+            side, math.degrees(n.angle(medial)), -a.y, math.degrees(udir.angle(fdir)), inward,
+            fc.x, -fc.y, fc.z, hand, sleeve))
     print("RIG check %-7s " % label + " | ".join(out))
 
 
@@ -781,7 +883,7 @@ RUN_PH = [(lambda u=u: run_pose(u)) for u in RUN_U]
 
 
 def side_ok(side, probes, hand_only=False):
-    """hand_only：跑步时手肘弯到 85°，厚袖子在肘窝处必然挤在一起、贴着身体，只检查手。"""
+    """hand_only：跑步时手肘弯到 70°～75°，厚袖子在肘窝处必然挤在一起、贴着身体，只检查手（含手指）。"""
     for fn in probes:
         res = arm_gaps(*fn()[:2])[0]
         if (res[side][0] < HAND_GAP) if hand_only else not arm_ok(res, side):
@@ -834,8 +936,9 @@ else:
     # 先收小这一侧往后摆到的角度（每度代价 1），不够再加外展（每度代价 3）
     run_need = {base_side: min_abd(base_side, RUN_PH, set_run_abd, hand_only=True, hi=24)}
     set_run_abd(run_need[base_side])
-    run_cands = sorted(((back + 28.0) + 3.0 * extra, back, extra)
-                       for back in range(-28, 1, 2) for extra in range(0, 5))
+    back0 = RUN_ARM[other]["back"]
+    run_cands = sorted(((back - back0) + 3.0 * extra, back, extra)
+                       for back in range(int(back0), 21, 2) for extra in range(0, 5))
     for _, back, extra in run_cands:
         RUN_ARM[other]["back"] = float(back)
         RUN_ARM[other]["abd"] = run_need[base_side] + extra
@@ -843,9 +946,11 @@ else:
             break
 print("RIG arm idle/walk: 两侧外展 %.0f°（离竖直），%s 侧偏摆 %+.0f° 外展 %+.0f° 往前摆时外绕 %.1f°/°（各侧单独需要的外展：%s）" % (
     ARM["abd"], other, ARM_FIX[other]["swing"], ARM_FIX[other]["abd"], ARM_FIX[other]["arc"], need))
-print("RIG arm run: 外展 左 %.0f° 右 %.0f°，大臂摆动 左 %+.0f°..%+.0f° 右 %+.0f°..%+.0f°（相对胸腔），屈肘 %.0f±2°（各侧单独需要的外展：%s）" % (
-    RUN_ARM["L"]["abd"], RUN_ARM["R"]["abd"], RUN_ARM["L"]["back"], RUN_ARM["L"]["fwd"],
-    RUN_ARM["R"]["back"], RUN_ARM["R"]["fwd"], RUN_FLEX, run_need))
+print("RIG arm run: 摆到中间时外展 左 %.0f° 右 %.0f°（往后摆到头 +%.0f°、往前 -%.0f°），大臂摆动 左 %+.0f°..%+.0f° 右 %+.0f°..%+.0f°（相对胸腔），"
+      "屈肘 %.0f°～%.0f°，小臂往里收 %.0f%+.0fk-%.0fk²（各侧单独需要的外展：%s）" % (
+          RUN_ARM["L"]["abd"], RUN_ARM["R"]["abd"], RUN_ABD_BACK, RUN_ABD_BACK, RUN_ARM["L"]["back"], RUN_ARM["L"]["fwd"],
+          RUN_ARM["R"]["back"], RUN_ARM["R"]["fwd"], RUN_FLEX[0] + RUN_FLEX[1], RUN_FLEX[0] - RUN_FLEX[1],
+          RUN_INWARD[0], RUN_INWARD[1], RUN_INWARD[2], run_need))
 apply_pose({}, 0.0)
 
 make_action("Idle", IDLE_FRAMES, idle_pose)
@@ -902,10 +1007,15 @@ if out_dir:
     cam.data.ortho_scale = 1.2 * H
     scene.collection.objects.link(cam)
     scene.camera = cam
-    views = {"front": ((0, -4, 0.5 * H), (90, 0, 0)), "side": ((4, 0, 0.5 * H), (90, 0, 90)),
-             "back": ((0, 4, 0.5 * H), (90, 0, 180)), "side_r": ((-4, 0, 0.5 * H), (90, 0, -90)),
-             "q_r": ((-2.8, -2.8, 0.5 * H + 3.96 * math.tan(math.radians(12))), (78, 0, -45)),
-             "q": ((2.8, -2.8, 0.5 * H + 3.96 * math.tan(math.radians(12))), (78, 0, 45))}
+    def aim(az, el, tz=0.5 * H, scale=1.2 * H):
+        """az：0 = 正前方，+90 = 角色左侧；el：俯视角（度）。镜头离注视点 (0, 0, tz) 4 个单位。"""
+        a_, e_ = math.radians(az), math.radians(el)
+        return (4 * math.cos(e_) * math.sin(a_), -4 * math.cos(e_) * math.cos(a_), tz + 4 * math.sin(e_)), (90 - el, 0, az), scale
+
+    # top_q / top_q_r：斜前方 45°、俯视 40° 的上半身近景，接近游戏里的跟随镜头（俯视约 38°），看手型
+    views = {"front": aim(0, 0), "side": aim(90, 0), "back": aim(180, 0), "side_r": aim(-90, 0),
+             "q_r": aim(-45, 12), "q": aim(45, 12),
+             "top_q": aim(45, 40, 0.45 * H, 0.7 * H), "top_q_r": aim(-45, 40, 0.45 * H, 0.7 * H)}
     wq, rq = WALK_FRAMES // 4, RUN_FRAMES // 4
     shots = [("rest", None, None), ("idle", "Idle", 30),
              ("walkA", "Walk", 0), ("walkB", "Walk", wq), ("walkC", "Walk", 2 * wq),
@@ -920,11 +1030,12 @@ if out_dir:
             for b in rig.pose.bones:
                 b.rotation_quaternion = Quaternion()
                 b.location = (0, 0, 0)
-        for vname, (loc, rot) in views.items():
-            if label == "rest" and vname == "q":
+        for vname, (loc, ang, scale) in views.items():
+            if label == "rest" and vname in ("q", "top_q"):
                 continue
             cam.location = loc
-            cam.rotation_euler = tuple(math.radians(r) for r in rot)
+            cam.rotation_euler = tuple(math.radians(r) for r in ang)
+            cam.data.ortho_scale = scale
             scene.render.filepath = os.path.join(out_dir, "%s_%s.png" % (label, vname))
             bpy.ops.render.render(write_still=True)
     for tr in rig.animation_data.nla_tracks:

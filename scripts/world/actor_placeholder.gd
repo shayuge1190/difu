@@ -15,8 +15,11 @@ const GHOST_NAME_FONT := 24
 const ANIM_IDLE_KEYS := ["idle", "stand", "breath", "wait", "待机"]
 const ANIM_WALK_KEYS := ["walk", "走", "jog", "move"]
 const ANIM_RUN_KEYS := ["run", "sprint", "dash", "跑"]
-## 待机 / 走 / 跑之间切换的过渡时间（秒）。
+## 待机 ↔ 走切换的过渡时间（秒）。
 const BLEND_TIME := 0.15
+## 涉及跑步的切换（走 ↔ 跑、待机 ↔ 跑）的过渡时间（秒）。主角的右手在走、待机时垂在挎包后面，
+## 跑步时在挎包前面，两套姿势混合得越久，手穿过挎包的帧越多（作者 2026-12-11 拍板，方案 B）。
+const RUN_BLEND_TIME := 0.06
 enum Motion { IDLE, WALK, RUN }
 
 var actor_id := ""
@@ -164,22 +167,23 @@ func set_moving(v: bool) -> void:
 	set_motion(Motion.WALK if v else Motion.IDLE)
 
 
-## 主角的移动状态：待机 / 走 / 跑，切换时 BLEND_TIME 秒过渡。
+## 主角的移动状态：待机 / 走 / 跑。待机 ↔ 走 BLEND_TIME 秒过渡，涉及跑步的切换 RUN_BLEND_TIME 秒。
 ## speed_ratio = 实际速度 ÷ 动画对应的速度，用来调走路、跑步动画的播放速度，让脚步和位移对上。
 func set_motion(state: Motion, speed_ratio := 1.0) -> void:
 	if anim:
 		anim.speed_scale = 1.0 if state == Motion.IDLE else clampf(speed_ratio, 0.3, 2.5)
 	if state == _motion:
 		return
+	var blend := RUN_BLEND_TIME if (state == Motion.RUN or _motion == Motion.RUN) else BLEND_TIME
 	_motion = state
-	_apply_anim()
+	_apply_anim(blend)
 
 
 func motion() -> Motion:
 	return _motion
 
 
-func _apply_anim() -> void:
+func _apply_anim(blend := BLEND_TIME) -> void:
 	if anim == null or not is_inside_tree():
 		return
 	var target := anim_idle
@@ -188,7 +192,7 @@ func _apply_anim() -> void:
 	elif _motion != Motion.IDLE and anim_walk != "":
 		target = anim_walk
 	if target != "" and anim.current_animation != target:
-		anim.play(target, BLEND_TIME)
+		anim.play(target, blend)
 
 
 ## 头顶气泡（两只幽灵的叫声）。text 为空时隐藏。
