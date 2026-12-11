@@ -40,6 +40,9 @@ func _run() -> void:
 	test_data_integrity()
 	test_loop_rules()
 	await test_portrait_unit()
+	await test_title_screen()
+	var fallback_font: Font = ThemeDB.fallback_font
+	_cjk_metrics_ok = absf(fallback_font.get_string_size("幽灵占位", HORIZONTAL_ALIGNMENT_LEFT, -1, 100).x - 400.0) < 60.0
 
 	check(StoryData.first_playable_chapter() == "ch01", "新游戏从第一章开始")
 	check(StoryData.next_chapter("ch01").get("id") == "ch02", "第一章之后进入第二章")
@@ -67,13 +70,22 @@ func _run() -> void:
 		if sample[i] != sample[i - 1]:
 			swaps += 1
 	check(swaps >= 5, "UI 样板：主角与判官之间立绘切换 %d 次" % swaps)
-	check(_cam_bad.is_empty(), "对话镜头：主角与说话人在画面左侧且互不重叠（违反 %d 句，例如 %s）" % [_cam_bad.size(), _cam_bad.slice(0, 3)])
+	check(_cam_bad.is_empty(), "对话镜头：对话双方距离正常且都在镜头前方（违反 %d 句，例如 %s）" % [_cam_bad.size(), _cam_bad.slice(0, 3)])
 	check(_cam_checked > 20, "对话镜头检查过 %d 句" % _cam_checked)
+	check(_line("这…… 这是刚才那个投胎成狗的老板？").get("quest", "x") == "", "ch01：到达奈何桥后「前往奈何桥」任务已清空（回阎罗殿看 CG 时不再显示）")
+	check(_line("老大…… 那个…… 孟婆大人让我跟您说……").get("quest", "x") == "", "ch01：回阎罗殿复命后「返回阎罗殿复命」任务已清空")
+	check(_line("镜头落向判官").get("quest", "x") == "", "ch01：结尾（隐藏分支选项之前）不再显示任务")
 
 	await run_loop_suite("ch02", "ch02_future", "直接回家", ["老大，那能不能不扣我工资？", "返回轮回殿", "映未来"],
 		["CH02_CG_01_MEMORY", "CH02_CG_02_PRESENT"], "CH02_CG_03_HIDDEN_FUTURE")
 
+	check(_bubble_checked >= 4, "幽灵气泡布局检查过 %d 句（第二章结尾两句 × 2 条回家路线）" % _bubble_checked)
 	print("")
+	if not _cjk_metrics_ok:
+		print("WARN 未找到中文字体，头顶文字尺寸按缺字方框估算，气泡布局检查不准确")
+	print("已知问题④（作者决定暂缓）：对话镜头构图，%d 句有问题，例如：" % _cam_deferred.size())
+	for d in _cam_deferred.slice(0, 5):
+		print("  - " + d)
 	print("==== 测试结果：通过 %d 项，失败 %d 项 ====" % [passes, failures.size()])
 	for f in failures:
 		print("  FAIL: " + f)
@@ -269,6 +281,10 @@ func play_chapter(chapter_id: String, prefer: Array, pc := 0, restore := {}) -> 
 			continue
 		if main.player.input_enabled and main.ui.portraits.is_showing():
 			_portrait_errors.append("自由探索时立绘仍显示")
+		if main.player.input_enabled:
+			for g in main.ghosts:
+				if g.bubble_text() != "" or not g._label.is_visible_in_tree():
+					_portrait_errors.append("自由探索时 %s 的气泡未收起或名字标签未恢复" % g.actor_id)
 		if main.ui.dialogue.is_open:
 			_record_line()
 			main.ui.dialogue.advance()
@@ -289,8 +305,11 @@ var _lines: Array = []
 var _portrait_errors: Array = []
 var _last_serial := -1
 var _overlay_seen := false
+var _cjk_metrics_ok := true
 var _cam_bad: Array = []
 var _cam_checked := 0
+var _cam_deferred: Array = []
+var _bubble_checked := 0
 var _hidden_text_shown := 0
 
 
@@ -302,7 +321,7 @@ func _record_line() -> void:
 	_last_serial = ui.line_serial
 	var r: Dictionary = ui.last_line
 	var p: PortraitLayer = ui.portraits
-	var entry := {"speaker": r.speaker, "text": r.text, "op": r.op, "shown": p.shown_portrait, "expr": p.shown_expr, "plate": p.shown_name}
+	var entry := {"speaker": r.speaker, "text": r.text, "op": r.op, "shown": p.shown_portrait, "expr": p.shown_expr, "plate": p.shown_name, "quest": ui.quest_label.text}
 	_lines.append(entry)
 	if String(r.text).contains("%￥"):
 		_hidden_text_shown += 1
@@ -319,12 +338,15 @@ func _record_line() -> void:
 			_portrait_errors.append("旁白不应显示立绘：%s" % r.text)
 		return
 	if r.ghost:
-		var bubbles := 0
 		for g in main.ghosts:
-			if g.bubble_text() == "（%s）" % r.text:
-				bubbles += 1
-		if bubbles != (2 if r.speaker == "ghosts" else 1):
-			_portrait_errors.append("幽灵叫声「%s」头顶气泡数量不对：%d" % [r.text, bubbles])
+			var on: bool = r.speaker == "ghosts" or r.speaker == g.actor_id
+			if (g.bubble_text() == "（%s）" % r.text) != on:
+				_portrait_errors.append("幽灵叫声「%s」：%s 的气泡%s" % [r.text, g.actor_id, "未显示" if on else "不应显示"])
+			if g._marker.is_visible_in_tree():
+				_portrait_errors.append("幽灵出声时由气泡代替 ▼，%s 不应显示 ▼" % g.actor_id)
+			if g._label.is_visible_in_tree() == on:
+				_portrait_errors.append("%s 的名字标签%s" % [g.actor_id, "应由气泡代替" if on else "应保留"])
+		_check_bubble_layout(r)
 	if p.shown_portrait != r.speaker:
 		_portrait_errors.append("立绘未同步切换到说话人 %s（显示 %s）：%s" % [r.speaker, p.shown_portrait, r.text])
 	if p.shown_expr != r.expr:
@@ -336,7 +358,7 @@ func _record_line() -> void:
 	_check_talk_camera(r)
 	var marker_ok := false
 	if r.ghost:
-		marker_ok = main.ghosts.all(func(g): return g._marker.visible == (r.speaker == "ghosts" or r.speaker == g.actor_id))
+		marker_ok = true   # 幽灵由气泡表明说话人，见上方检查
 	elif r.speaker == "player":
 		marker_ok = main.player.visual._marker.visible
 	elif main.actors.has(r.speaker):
@@ -345,34 +367,104 @@ func _record_line() -> void:
 		_portrait_errors.append("说话的 3D 角色 %s 头顶没有说话标记" % r.speaker)
 
 
-## 对话镜头到位后，主角与说话人都应在画面内、位于立绘左侧（x < 1280/1920），
-## 且两人在屏幕上至少相隔 60 px（按 1920 宽换算），不会叠在一起。
+## 对话镜头检查。
+## 硬性检查：对话双方距离不超过镜头可容纳的范围、两人都在镜头前方。
+## 构图（两人位于立绘左侧、互不重叠）是已知问题④，作者 2026-12-08 决定暂缓到正式美术到位后再调，
+## 这里只记录在 _cam_deferred 中并在测试结尾打印，不计为失败。
 func _check_talk_camera(r: Dictionary) -> void:
 	var other: String = main.talk_partner
-	if other == "" or not main.actors.has(other) or main.current_location != "yanluo_hall" and main.current_location != "naihe_bridge":
+	if other == "" or not main.actors.has(other) or (main.current_location != "yanluo_hall" and main.current_location != "naihe_bridge"):
 		return
 	var dist: float = main.player.global_position.distance_to(main.actors[other].global_position)
 	if dist > main.TALK_MAX_PAIR_DISTANCE:
 		_cam_bad.append("%s：与 %s 相距 %.1f m，过远 @%s" % [r.text.substr(0, 8), other, dist, main.current_location])
 		return
 	main.snap_camera(true)
-	var cam: Camera3D = main.camera
-	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var pts := []
 	for pos in [main.player.global_position, main.actors[other].global_position]:
-		var head: Vector3 = pos + Vector3(0, 0.8, 0)
-		if cam.is_position_behind(head):
-			_cam_bad.append("%s 在镜头后方 @%s d=%.1f" % [other, main.current_location, main.player.global_position.distance_to(main.actors[other].global_position)])
+		var sp := screen_pos(pos + Vector3(0, 0.8, 0))
+		if sp.z <= 0.0:
+			_cam_bad.append("%s：%s 在镜头后方 @%s" % [r.text.substr(0, 8), other, main.current_location])
 			return
-		var sp: Vector2 = cam.unproject_position(head)
-		pts.append(Vector2(sp.x / vp.x * 1920.0, sp.y / vp.y * 1080.0))
+		pts.append(Vector2(sp.x, sp.y))
 	_cam_checked += 1
+	var issues: Array = []
 	for sp in pts:
 		if sp.x < 0 or sp.x > 1280 or sp.y < 0 or sp.y > 1080:
-			_cam_bad.append("%s：%s 超出 @%s 与%s d=%.1f" % [r.text.substr(0, 8), sp, main.current_location, other, main.player.global_position.distance_to(main.actors[other].global_position)])
-			return
+			issues.append("人物在立绘左侧区域之外 %s" % sp.round())
 	if pts[0].distance_to(pts[1]) < 60:
-		_cam_bad.append("%s：主角与 %s 重叠（%.0f px）" % [r.text.substr(0, 8), other, pts[0].distance_to(pts[1])])
+		issues.append("两人头部仅相隔 %.0f px" % pts[0].distance_to(pts[1]))
+	var la: Rect2 = text_rect(main.player.visual._label)
+	var lb: Rect2 = text_rect(main.actors[other]._label)
+	if la.intersects(lb):
+		issues.append("两人名字标签重叠")
+	if not issues.is_empty():
+		_cam_deferred.append("%s（主角与%s）：%s" % [r.text.substr(0, 10), other, "；".join(issues)])
+
+
+# ---- 画面坐标（1920×1080） ----
+
+const SCREEN := Vector2(1920, 1080)
+
+
+## 按 1920×1080（16:9）计算世界坐标在画面上的位置，z 为到镜头的深度。
+## 不用 Camera3D.unproject_position：无界面测试窗口不是 16:9，横向位置会被放大约 1.8 倍
+## （第 1、2 轮对话镜头检查因此误判通过）。
+func screen_pos(p: Vector3) -> Vector3:
+	var cam: Camera3D = main.camera
+	var v: Vector3 = cam.global_transform.affine_inverse() * p
+	var pr := Projection.create_perspective(cam.fov, SCREEN.x / SCREEN.y, cam.near, cam.far)
+	var c: Vector4 = pr * Vector4(v.x, v.y, v.z, 1.0)
+	return Vector3((c.x / c.w * 0.5 + 0.5) * SCREEN.x, (1.0 - (c.y / c.w * 0.5 + 0.5)) * SCREEN.y, -v.z)
+
+
+## 广告牌文字在画面上的矩形，按字体排版尺寸计算（Label3D.get_aabb() 对广告牌会扩成立方体，不能用）。
+func text_rect(l: Label3D) -> Rect2:
+	var sp := screen_pos(l.global_position)
+	var ppm: float = SCREEN.y / (2.0 * sp.z * tan(deg_to_rad(main.camera.fov) / 2.0))
+	var f: Font = l.font if l.font else ThemeDB.fallback_font
+	var sz: Vector2 = f.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_CENTER, -1, l.font_size) + Vector2(l.outline_size, l.outline_size)
+	var px: Vector2 = sz * l.pixel_size * ppm
+	var off := Vector2(l.offset.x, -l.offset.y) * l.pixel_size * ppm
+	return Rect2(Vector2(sp.x, sp.y) + off - px / 2.0, px)
+
+
+## 当前可见的 3D 头顶文字：[[角色 id, Label3D], ...]
+func overlay_texts() -> Array:
+	var res: Array = []
+	var owners: Array = [main.player.visual] + main.ghosts + main.actors.values()
+	for o in owners:
+		for l in o.overlay.get_children():
+			if l is Label3D and l.is_visible_in_tree() and l.text != "":
+				res.append([o.actor_id, l])
+	return res
+
+
+## 镜头放在自由视角(t=0)与对话视角(t=1)之间的位置（对话开始时镜头会平滑过渡）。
+func place_camera(t: float) -> void:
+	var a: Array = main.camera_goal(false)
+	var b: Array = main.camera_goal(true)
+	main.camera.global_position = (a[0] as Vector3).lerp(b[0], t)
+	main.camera.look_at((a[1] as Vector3).lerp(b[1], t))
+
+
+## 幽灵气泡布局：气泡不压住任何其他头顶文字；对话镜头下气泡不被右侧立绘或底部对话框挡住。
+func _check_bubble_layout(r: Dictionary) -> void:
+	_bubble_checked += 1
+	for t in [0.0, 0.5, 1.0]:
+		place_camera(t)
+		var texts := overlay_texts()
+		for e in texts:
+			var g = e[1]
+			if not main.ghosts.any(func(x): return x._bubble == g):
+				continue
+			var br: Rect2 = text_rect(g).grow(4)
+			for o in texts:
+				if o[1] != g and br.intersects(text_rect(o[1])):
+					_portrait_errors.append("幽灵气泡「%s」压住 %s 的「%s」（镜头 t=%.1f）" % [g.text, o[0], String(o[1].text).replace("\n", ""), t])
+			if t == 1.0 and not Rect2(0, 0, 1280, 820).encloses(text_rect(g)):
+				_portrait_errors.append("对话镜头下气泡「%s」被立绘或对话框挡住：%s" % [g.text, text_rect(g)])
+	main.snap_camera(true)
 
 
 func _line(text_prefix: String) -> Dictionary:
@@ -456,6 +548,36 @@ func test_portrait_unit() -> void:
 	ui.dialogue.advance()
 	ui.end_conversation()
 	check(ui.expr_memory.is_empty() and not p.is_showing(), "对话结束：立绘退场、表情重置")
+
+
+## 标题画面：遮罩显示、3D 头顶文字全部隐藏；离开标题后恢复。
+func test_title_screen() -> void:
+	main.show_title()   # 不 await：标题菜单会一直等待选择
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(main.in_title and main.ui.choice.is_open, "标题菜单已打开")
+	check(main.ui.title_backdrop.visible, "标题画面显示暗色遮罩")
+	check(overlay_texts().is_empty(), "标题画面不显示 3D 头顶文字（实际 %d 个）" % overlay_texts().size())
+	var screen := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	check(screen.encloses(main.ui.choice.get_global_rect()), "标题菜单完整显示在屏幕内")
+	var idx := -1
+	var n := 0
+	for b in main.ui.choice.get_children():
+		if b is Button:
+			if String(b.text).contains("新游戏"):
+				idx = n
+			n += 1
+	main.ui.choice.pick(idx)
+	await get_tree().process_frame
+	check(not main.in_title and not main.ui.title_backdrop.visible, "选择新游戏后离开标题，遮罩隐藏")
+	check(overlay_texts().size() >= 3, "离开标题后主角与两只幽灵的名字标签恢复显示")
+	main.runner.stop()
+	for i in 120:
+		if main.ui.dialogue.is_open:
+			main.ui.dialogue.advance()
+		await get_tree().process_frame
+		if not main.transitioning and not main.ui.dialogue.is_open and i > 30:
+			break
 
 
 func _walk_and_interact(target: String) -> void:

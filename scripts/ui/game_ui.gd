@@ -5,6 +5,7 @@ extends CanvasLayer
 var dialogue: DialogueBox
 var choice: ChoiceBox
 var portraits: PortraitLayer
+var title_backdrop: ColorRect
 ## 每个立绘当前的表情（表情对角色持续有效，一段对话结束时清空）
 var expr_memory := {}
 ## 最近一句对白的解析结果（供测试检查）
@@ -46,6 +47,15 @@ func _ready() -> void:
 	notice_label.add_theme_color_override("font_color", Color(1, 0.6, 0.3))
 	notice_label.text = "原型版本：角色、场景均为占位资源，非正式美术"
 	root.add_child(notice_label)
+
+	# 标题画面遮罩：放在所有 UI 之下、3D 场景之上
+	title_backdrop = ColorRect.new()
+	title_backdrop.color = Color(0.03, 0.02, 0.05, 0.72)
+	title_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_backdrop.visible = false
+	root.add_child(title_backdrop)
+	root.move_child(title_backdrop, 0)   # 在"原型版本"提示之下，提示保持清晰
 
 	portraits = PortraitLayer.new()
 	root.add_child(portraits)
@@ -90,6 +100,10 @@ func set_hint(text: String) -> void:
 
 func set_prompt(text: String) -> void:
 	prompt_label.text = text
+
+
+func set_title_backdrop(on: bool) -> void:
+	title_backdrop.visible = on
 
 
 func set_hud_visible(v: bool) -> void:

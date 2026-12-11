@@ -55,6 +55,7 @@ func _ready() -> void:
 	for spec in [["ghost_big", Vector3(-0.6, 1.3, 0.3)], ["ghost_small", Vector3(0.6, 1.1, 0.4)]]:
 		var g := ActorPlaceholder.create(spec[0])
 		g.set_meta("offset", spec[1])
+		g.bubble_side = signf(spec[1].x)   # 气泡向外侧偏移，避开主角的名字标签
 		add_child(g)
 		ghosts.append(g)
 
@@ -74,7 +75,12 @@ func _ready() -> void:
 	add_child(runner)
 
 	if "--run-tests" in OS.get_cmdline_user_args():
-		var t: Node = load("res://tests/test_runner.gd").new()
+		var script: GDScript = load("res://tests/test_runner.gd")
+		if script == null or not script.can_instantiate():
+			printerr("测试脚本无法加载（语法错误？），退出")
+			get_tree().quit(2)
+			return
+		var t: Node = script.new()
 		t.set("main", self)
 		add_child(t)
 	else:
@@ -316,6 +322,7 @@ func _spawn_actor(id: String, pos: Vector3) -> void:
 	world.add_child(a)
 	a.global_position = pos
 	actors[id] = a
+	a.overlay.visible = not in_title
 
 
 ## 设置当前场景中的剧情角色（常驻角色与跟随者不受影响）。
@@ -399,6 +406,8 @@ func snapshot(chapter_id: String, pc: int, quest: String) -> Dictionary:
 		"guests": guest_ids.duplicate(),
 		"followers": followers.duplicate(),
 		"quest": quest,
+		# 主角位置：检查点可能在对话进行中（例如走到判官面前之后），读档时要回到原地
+		"player_pos": [player.global_position.x, player.global_position.y, player.global_position.z],
 	}
 
 
@@ -407,12 +416,20 @@ func restore_snapshot(cp: Dictionary) -> void:
 	change_location(String(cp.get("location", "home")) if String(cp.get("location", "")) != "" else "home")
 	set_guests(cp.get("guests", []))
 	ui.set_quest(String(cp.get("quest", "")))
+	var pp: Array = cp.get("player_pos", [])
+	if pp.size() == 3:
+		var pos := Vector3(pp[0], pp[1], pp[2])
+		player.global_position = pos
+		for g in ghosts:
+			g.global_position = pos + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
+		snap_camera()
 
 
 # ---- 章节流程 ----
 
 func start_chapter(chapter_id: String, pc := 0, restore := {}) -> void:
 	in_title = false
+	set_title_mode(false)
 	ui.set_hud_visible(true)
 	if restore.is_empty():
 		followers = []
@@ -444,11 +461,25 @@ func _on_chapter_finished(chapter_id: String, ending: String) -> void:
 
 # ---- 标题菜单 ----
 
+## 标题画面：隐藏所有 3D 头顶文字，菜单后方加暗色遮罩，避免 3D 名字标签透过菜单按钮显示。
+func set_title_mode(on: bool) -> void:
+	ui.set_title_backdrop(on)
+	set_world_overlays_visible(not on)
+
+
+func set_world_overlays_visible(v: bool) -> void:
+	for a in actors.values():
+		a.overlay.visible = v
+	player.visual.overlay.visible = v
+	for g in ghosts:
+		g.overlay.visible = v
+
 func show_title() -> void:
 	in_title = true
 	runner.stop()
 	ui.end_conversation()
 	ui.set_hud_visible(false)
+	set_title_mode(true)
 	if current_location == "":
 		change_location("home")
 	var items := [
