@@ -83,7 +83,7 @@ Q 版下成年人与孩子的身高比例待主角、判官模型都到位后由
 
 **已知限制**：手指没有骨骼（手是整块）；长袍跟着两条腿变形，走路时下摆开衩处会被拉伸；12 个部件就是 12 个材质，Godot 里每个材质单独绘制一次，目前只有主角一个模型，影响不大。走路步幅对应的移动速度约 1.5 米/秒，而主角现在的移动速度是 4.5 米/秒（为占位胶囊设的），脚步会打滑，待作者定（`docs/story/OPEN_QUESTIONS.md` I1）。
 
-**授权**：Tripo 免费版生成的模型以 CC BY 4.0 授权（可以商用，但要署名，模型公开）；付费版是私有模型，没有署名要求（[Tripo 商用说明](https://www.tripo3d.ai/blog/commercial-use-ai-3d-models)）。主角模型 v01 用付费版生成（作者 2026-12-11 确认），不需要署名；前提是没有发布到 Tripo 社区，Tripo 说明付费版的私有权利以此为条件（[Tripo 说明](https://www.tripo3d.ai/blog/meshy-alternative-intermittent-private-project-cost)）。以后的模型如果用免费版生成，发布前要补署名（`OPEN_QUESTIONS.md` I2）。
+**授权**：Tripo 免费版生成的模型以 CC BY 4.0 授权（可以商用，但要署名，模型公开）；付费版是私有模型，没有署名要求（[Tripo 商用说明](https://www.tripo3d.ai/blog/commercial-use-ai-3d-models)）。主角模型 v01 用付费版生成，Tripo 里的「模型私密性」是「私有」（作者 2026-12-11 确认），不需要署名；前提是没有发布到 Tripo 社区，Tripo 说明付费版的私有权利以此为条件（[Tripo 说明](https://www.tripo3d.ai/blog/meshy-alternative-intermittent-private-project-cost)）。以后的模型如果用免费版生成，发布前要补署名（`OPEN_QUESTIONS.md` I2）。
 
 ## 6. 暂不支持（需要时再做）
 
