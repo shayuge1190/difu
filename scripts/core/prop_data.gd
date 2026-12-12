@@ -27,6 +27,17 @@ static func size(prop_id: String) -> Vector3:
 	return Vector3(float(s.get("w", 0.5)), float(s.get("h", 0.5)), float(s.get("d", 0.5)))
 
 
+## 上面放东西的面高（登记的 top；没登记时用外形高）。
+static func top(prop_id: String) -> float:
+	return float(spec(prop_id).get("top", size(prop_id).y))
+
+
+## 灯罩的高度范围 Vector2(下, 上)，从家具底面算；没有灯罩返回 Vector2.ZERO。
+static func shade(prop_id: String) -> Vector2:
+	var s = spec(prop_id).get("shade", [])
+	return Vector2(float(s[0]), float(s[1])) if s is Array and s.size() == 2 else Vector2.ZERO
+
+
 ## 载入登记的模型并处理好：转到正面朝 +Z、等比缩放到正好放进登记尺寸、底面中心在原点。
 ## 路径为空、文件缺失或没有可见网格时返回 null（调用方改用占位几何体）。
 static func instantiate(prop_id: String) -> Node3D:

@@ -244,7 +244,6 @@ const HOME_FRONT_H := 0.55   # 前矮墙高
 const HOME_DOOR_HALF := 0.7  # 门缺口半宽（缺口 1.4 米）
 const HOME_WIN_HALF := 0.8   # 窗洞半宽（窗 1.6 米）
 const HOME_WIN_Y := Vector2(0.95, 2.08)   # 窗台、窗顶高度（窗顶就是腰梁底）
-const HOME_DESK_TOP := 0.72  # 桌面高（台灯放在这个高度）；换上书桌模型后按模型实测改
 const PLASTER := Color(0.85, 0.81, 0.73)        # 米灰泥墙
 const PLASTER_LOW := Color(0.84, 0.83, 0.8)     # 前矮墙偏灰白
 const BEAM := Color(0.45, 0.28, 0.16)           # 木柱、屋梁
@@ -470,7 +469,7 @@ static func _home_shell(root: Node3D) -> void:
 	for sx in [-1.0, 1.0]:                                                 # 四角的大木柱（前两角也是通高，和概念图一样）
 		for sz in [-1.0, 1.0]:
 			_part(root, Vector3(0.37, 3.05, 0.37), Vector3(sx * 3.965, 1.525, sz * 3.965), BEAM)
-	_rug(root, Vector3(-2.05, 0, -2.55))
+	_rug(root, Vector3(-2.05, 0, -2.45))
 
 
 ## 后墙：两侧泥墙、正中木格棂窗（窗外是雾景），窗下木护墙板。
@@ -591,24 +590,30 @@ static func _rug(root: Node3D, center: Vector3) -> void:
 			_part(root, Vector3(0.03, 0.006, 0.07), c + Vector3(x, 0.003, sz * (d / 2 + 0.03)), CREAM.darkened(0.08))
 
 
-## 家具落位：地面中心坐标、朝向（度）。尺寸和 GLB 登记在 data/props.json，规范见 docs/production/HOME_SCENE_SPEC.md。
+## 家具落位：地面中心坐标、朝向（度）。尺寸、面高、灯罩高度和 GLB 登记在 data/props.json，
+## 规范见 docs/production/HOME_SCENE_SPEC.md。靠墙的家具离墙内表面 0.06 米（让开踢脚），在墙角的离两面墙 0.08 米（墙角柱凸出 0.07）。
 static func _home_furniture(root: Node3D) -> void:
-	_prop(root, "home_bed", Vector3(-3.23, 0, -2.84), 0)                    # 左后角，床头靠后墙
-	_prop(root, "home_nightstand", Vector3(-2.35, 0, -3.58), 0)             # 床右边，靠后墙
-	_prop(root, "home_alarm_clock", Vector3(-2.35, PropData.size("home_nightstand").y, -3.6), 15, false)
+	_prop(root, "home_bed", Vector3(-3.216, 0, -2.92), 0)                   # 左后角，床头靠后墙、左侧贴左墙
+	_prop(root, "home_nightstand", Vector3(-2.339, 0, -3.543), 0)           # 床右边，靠后墙
+	_prop(root, "home_alarm_clock", Vector3(-2.339, PropData.top("home_nightstand"), -3.58), 15, false)
 	_prop(root, "home_floor_lantern", Vector3(1.3, 0, -3.55), 0)            # 窗右边
-	_prop(root, "home_desk", Vector3(2.85, 0, -3.48), 0)                    # 后墙右段
-	_prop(root, "home_desk_lamp", Vector3(3.33, HOME_DESK_TOP, -3.6), 0, false)
-	_prop(root, "home_stool", Vector3(2.6, 0, -2.8), 0)                     # 书桌前
-	_prop(root, "home_clothes_rack", Vector3(-3.57, 0, -1.2), 90)           # 左墙，床尾旁
-	_prop(root, "home_cabinet", Vector3(-3.57, 0, 3.35), 90)                # 左前角，柜门朝屋里
-	# 灯：两盏灯笼的暖光、窗口一点冷光，再加一盏很弱的顶光，中间留白处不至于太黑
-	var lantern := Vector3(1.3, 1.23, -3.55)
-	var lamp := Vector3(3.33, HOME_DESK_TOP + 0.23, -3.6)
+	_prop(root, "home_desk", Vector3(2.85, 0, -3.44), 0)                    # 后墙右段
+	# 台灯放在桌面右前方：书桌模型自带的卷轴、砚台、毛笔占了桌面左边和右后方
+	var lamp_pos := Vector3(3.35, PropData.top("home_desk"), -3.34)
+	_prop(root, "home_desk_lamp", lamp_pos, 0, false)
+	_prop(root, "home_stool", Vector3(2.6, 0, -2.78), 0)                    # 书桌前
+	_prop(root, "home_clothes_rack", Vector3(-3.565, 0, -1.2), 90)          # 左墙，床尾旁，横杆顺着墙
+	_prop(root, "home_cabinet", Vector3(-3.572, 0, 3.402), 90)                # 左前角，柜门朝屋里
+	_prop(root, "home_tea_table", Vector3(3.045, 0, 3.45), 0)               # 右前角，长边顺着前墙
+	# 灯：两盏灯笼的暖光（光源在灯罩中心）、窗口一点冷光，再加一盏很弱的顶光，中间留白处不至于太黑
+	var ls := PropData.shade("home_floor_lantern")
+	var lantern := Vector3(1.3, (ls.x + ls.y) / 2, -3.55)
+	var ds := PropData.shade("home_desk_lamp")
+	var lamp := lamp_pos + Vector3(0, (ds.x + ds.y) / 2, 0)
 	_light(root, lantern, Color(1.0, 0.72, 0.42), 5.0, 1.5)
-	_glow(root, lantern, 0.42, Color(1.0, 0.7, 0.4, 0.35))
+	_glow(root, lantern, (ls.y - ls.x) * 0.75, Color(1.0, 0.7, 0.4, 0.35))
 	_light(root, lamp, Color(1.0, 0.75, 0.45), 3.0, 0.9)
-	_glow(root, lamp, 0.22, Color(1.0, 0.72, 0.42, 0.3))
+	_glow(root, lamp, (ds.y - ds.x) * 1.0, Color(1.0, 0.72, 0.42, 0.3))
 	_light(root, Vector3(0, 1.6, -3.3), Color(0.55, 0.75, 0.95), 3.5, 0.6)
 	_light(root, Vector3(0, 2.7, 0.5), Color(1.0, 0.86, 0.68), 9.0, 0.6)
 
@@ -625,12 +630,48 @@ static func _prop(root: Node3D, id: String, pos: Vector3, yaw: float, on_floor :
 	var model := PropData.instantiate(id)
 	if model:
 		holder.add_child(model)
+		var sh := PropData.shade(id)
+		if sh != Vector2.ZERO:
+			_shade_glow(model, pos.y + sh.x, pos.y + sh.y)
 	else:
 		_prop_placeholder(holder, id, size)
 	if on_floor:
 		_collider(holder, size, Vector3(0, size.y / 2, 0))
 		_blob_shadow(holder, size.x + 0.3, size.z + 0.3)
 	return holder
+
+
+## 灯罩发光：GLB 灯笼只有一张贴图，灯在灯罩里面照不亮灯罩外表面。在模型上叠一层加亮，
+## 只加在灯罩高度范围（世界坐标 y0～y1）里、贴图颜色浅的地方（纸），木框、木杆基本不亮。
+const SHADE_GLOW_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_back;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform vec3 tint : source_color = vec3(1.0, 0.76, 0.48);
+uniform float energy = 0.85;
+uniform float y0 = 0.0;
+uniform float y1 = 1.0;
+varying float wy;
+void vertex() { wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; }
+void fragment() {
+	vec3 c = texture(albedo_tex, UV).rgb;
+	float band = smoothstep(y0, y0 + 0.02, wy) * (1.0 - smoothstep(y1 - 0.02, y1, wy));
+	float paper = smoothstep(0.35, 0.75, dot(c, vec3(0.3, 0.59, 0.11)));
+	ALBEDO = c * tint * energy * band * paper;
+}
+"""
+
+
+static func _shade_glow(model: Node3D, y0: float, y1: float) -> void:
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var src := (mi as MeshInstance3D).get_active_material(0) as BaseMaterial3D
+		if src == null or src.albedo_texture == null:
+			continue
+		var m := _shader_mat(SHADE_GLOW_SHADER)
+		m.set_shader_parameter("albedo_tex", src.albedo_texture)
+		m.set_shader_parameter("y0", y0)
+		m.set_shader_parameter("y1", y1)
+		(mi as MeshInstance3D).material_overlay = m
 
 
 static func _prop_placeholder(r: Node3D, id: String, s: Vector3) -> void:
@@ -644,6 +685,7 @@ static func _prop_placeholder(r: Node3D, id: String, s: Vector3) -> void:
 		"home_floor_lantern": _ph_floor_lantern(r, s)
 		"home_cabinet": _ph_cabinet(r, s)
 		"home_clothes_rack": _ph_clothes_rack(r, s)
+		"home_tea_table": _ph_tea_table(r, s)
 		_: _part(r, s, Vector3(0, s.y / 2, 0), WOOD)
 
 
@@ -741,7 +783,7 @@ static func _ph_clock(r: Node3D, s: Vector3) -> void:
 static func _ph_desk(r: Node3D, s: Vector3) -> void:
 	var w := s.x
 	var d := s.z
-	var t := HOME_DESK_TOP
+	var t := PropData.top("home_desk")
 	_part(r, Vector3(w, 0.05, d), Vector3(0, t - 0.025, 0), WOOD)
 	_part(r, Vector3(w - 0.12, 0.09, d - 0.1), Vector3(0, t - 0.095, 0), WOOD_DARK)
 	for sx in [-1.0, 1.0]:
@@ -765,7 +807,7 @@ static func _ph_desk(r: Node3D, s: Vector3) -> void:
 	_cyl(r, 0.007, 0.2, Vector3(0.28, t + 0.13, -0.14), WOOD_DARK, false)                             # 毛笔
 	var tip := _cyl(r, 0.012, 0.045, Vector3(0.28, t + 0.2525, -0.14), Color(0.08, 0.08, 0.08), false)
 	(tip.mesh as CylinderMesh).top_radius = 0.0
-	_part(r, Vector3(0.11, 0.02, 0.07), Vector3(0.42, t + 0.01, 0.06), Color(0.2, 0.2, 0.22))          # 砚台
+	_part(r, Vector3(0.11, 0.02, 0.07), Vector3(0.38, t + 0.01, -0.16), Color(0.2, 0.2, 0.22))         # 砚台（让开右前方的台灯）
 
 
 ## 台灯：小木座、短柱、圆筒纸灯罩（自发光）、上下木圈。
@@ -773,9 +815,12 @@ static func _ph_desk_lamp(r: Node3D, s: Vector3) -> void:
 	var k := s.y / 0.36
 	_cyl(r, 0.07 * k, 0.03 * k, Vector3(0, 0.015 * k, 0), WOOD_DARK, false)
 	_cyl(r, 0.014 * k, 0.1 * k, Vector3(0, 0.08 * k, 0), WOOD_DARK, false)
-	_cyl(r, 0.075 * k, 0.19 * k, Vector3(0, 0.23 * k, 0), LANTERN_PAPER, false, true)
-	for y in [0.135, 0.325]:
-		_cyl(r, 0.08 * k, 0.014 * k, Vector3(0, y * k, 0), WOOD_DARK, false)
+	var sh := PropData.shade("home_desk_lamp")
+	if sh == Vector2.ZERO:
+		sh = Vector2(0.135, 0.325) * k
+	_cyl(r, 0.075 * k, sh.y - sh.x, Vector3(0, (sh.x + sh.y) / 2, 0), LANTERN_PAPER, false, true)
+	for y in [sh.x, sh.y]:
+		_cyl(r, 0.08 * k, 0.014 * k, Vector3(0, y, 0), WOOD_DARK, false)
 	_cyl(r, 0.02 * k, 0.025 * k, Vector3(0, 0.345 * k, 0), WOOD_DARK, false)
 
 
@@ -799,16 +844,20 @@ static func _ph_floor_lantern(r: Node3D, s: Vector3) -> void:
 	_part(r, Vector3(s.x, 0.05, 0.07), Vector3(0, 0.025, 0), WOOD_DARK)
 	_part(r, Vector3(0.07, 0.05, s.z), Vector3(0, 0.025, 0), WOOD_DARK)
 	_part(r, Vector3(0.11, 0.12, 0.11), Vector3(0, 0.11, 0), WOOD_DARK)
-	_part(r, Vector3(0.045, 0.87 * k, 0.045), Vector3(0, 0.17 + 0.435 * k, 0), WOOD)
-	var cy := 1.23 * k
-	var shade := _cyl(r, 0.15, 0.36 * k, Vector3(0, cy, 0), LANTERN_PAPER, false, true)
+	var sh := PropData.shade("home_floor_lantern")                 # 灯罩高度和登记一致，灯光才对得上
+	if sh == Vector2.ZERO:
+		sh = Vector2(1.05, 1.41) * k
+	var cy := (sh.x + sh.y) / 2
+	var hh := (sh.y - sh.x) / 2
+	_part(r, Vector3(0.045, sh.x - 0.17, 0.045), Vector3(0, (0.17 + sh.x) / 2, 0), WOOD)
+	var shade := _cyl(r, 0.15, hh * 2, Vector3(0, cy, 0), LANTERN_PAPER, false, true)
 	(shade.mesh as CylinderMesh).radial_segments = 8
-	for y in [cy - 0.19 * k, cy + 0.19 * k]:
+	for y in [sh.x, sh.y - 0.02]:
 		var ring := _cyl(r, 0.165, 0.035, Vector3(0, y, 0), WOOD_DARK, false)
 		(ring.mesh as CylinderMesh).radial_segments = 8
 	for i in 8:
 		var a := TAU * i / 8.0
-		_part(r, Vector3(0.016, 0.36 * k, 0.016), Vector3(cos(a) * 0.152, cy, sin(a) * 0.152), WOOD_DARK)
+		_part(r, Vector3(0.016, hh * 2, 0.016), Vector3(cos(a) * 0.152, cy, sin(a) * 0.152), WOOD_DARK)
 
 
 ## 矮柜：底座、柜身、柜面、两扇柜门（门芯板、铜钮）。
@@ -845,3 +894,31 @@ static func _ph_clothes_rack(r: Node3D, s: Vector3) -> void:
 	_part(r, Vector3(0.36, 0.66, 0.11), Vector3(0.1, top - 0.33, 0), TEAL.darkened(0.08))         # 搭着的外衣
 	_part(r, Vector3(0.362, 0.05, 0.114), Vector3(0.1, top - 0.635, 0), trim)                     # 下摆红边
 	_part(r, Vector3(0.04, 0.66, 0.114), Vector3(0.26, top - 0.33, 0), trim)                      # 衣襟红边
+
+
+## 矮茶几（含茶具、两个蒲团）：中间一张矮茶几，桌上一把粗陶茶壶和三只茶杯，左右各一个青布圆蒲团。长边是宽（X）。
+static func _ph_tea_table(r: Node3D, s: Vector3) -> void:
+	var t := PropData.top("home_tea_table")
+	var tw := s.x * 0.47
+	var td := s.z * 0.85
+	var clay := Color(0.45, 0.3, 0.22)
+	_part(r, Vector3(tw, 0.04, td), Vector3(0, t - 0.02, 0), WOOD)
+	_part(r, Vector3(tw - 0.08, 0.05, td - 0.08), Vector3(0, t - 0.065, 0), WOOD_DARK)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_part(r, Vector3(0.05, t - 0.04, 0.05), Vector3(sx * (tw / 2 - 0.05), (t - 0.04) / 2, sz * (td / 2 - 0.05)), WOOD_DARK)
+		var cushion := _cyl(r, minf(s.z * 0.3, (s.x - tw) / 4 - 0.01), t * 0.6, Vector3(sx * (tw / 2 + (s.x - tw) / 4), t * 0.3, 0), TEAL, false)
+		(cushion.mesh as CylinderMesh).radial_segments = 12
+	var pot := MeshInstance3D.new()                                                             # 茶壶
+	var sm := SphereMesh.new()
+	sm.radius = 0.07
+	sm.height = 0.12
+	sm.material = _mat(clay)
+	pot.mesh = sm
+	pot.position = Vector3(0.03, t + 0.06, 0)
+	r.add_child(pot)
+	_cyl(r, 0.02, 0.03, Vector3(0.03, t + 0.13, 0), clay.darkened(0.1), false)                # 壶盖钮
+	var spout := _cyl(r, 0.012, 0.08, Vector3(0.11, t + 0.07, 0), clay, false)
+	spout.rotation.z = -0.9
+	for i in 3:                                                                                  # 茶杯
+		_cyl(r, 0.025, 0.035, Vector3(-0.12 + i * 0.06, t + 0.0175, 0.1 - (i % 2) * 0.04), clay.lightened(0.15), false)

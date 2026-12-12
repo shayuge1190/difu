@@ -88,6 +88,8 @@ def glb_info(path: Path):
                 tris += acc[prim["indices"]]["count"] // 3
             elif "POSITION" in prim.get("attributes", {}):
                 tris += acc[prim["attributes"]["POSITION"]]["count"] // 3
+    uv_sets = max((sum(1 for k in p.get("attributes", {}) if k.startswith("TEXCOORD_"))
+                   for m in js.get("meshes", []) for p in m.get("primitives", [])), default=0)
     anims = [a.get("name", "#%d" % i) for i, a in enumerate(js.get("animations", []))]
     images = []
     for im in js.get("images", []):
@@ -97,7 +99,8 @@ def glb_info(path: Path):
             images.append(image_bytes_size(bin_chunk[start:start + bv["byteLength"]]))
         else:
             images.append(None)
-    return {"version": version, "tris": tris, "anims": anims, "skins": len(js.get("skins", [])), "images": images}
+    return {"version": version, "tris": tris, "anims": anims, "skins": len(js.get("skins", [])), "images": images,
+            "uv_sets": uv_sets}
 
 
 def main() -> int:
@@ -165,6 +168,10 @@ def main() -> int:
             if is_prop:
                 if info["skins"] or info["anims"]:
                     warnings.append(f"家具模型带了骨骼或动画（静态家具不需要，可以去掉）: {rel}")
+                # Tripo 有的导出带两套 UV、贴图对应第二套，游戏里贴图会花（HOME_SCENE_SPEC.md 第 7 节）
+                if info["uv_sets"] > 1:
+                    warnings.append(f"家具模型有 {info['uv_sets']} 套 UV，贴图可能显示成花块，"
+                                    f"用 tools/fix_glb_texcoord.py 处理: {rel}")
                 continue
             names = [a.lower() for a in info["anims"]]
             if not any(k in n for n in names for k in IDLE_KEYS):
