@@ -28,10 +28,10 @@
 | 主角居所概念图 | 已定稿（2026-12-12） | `art/chapter_01/environments/home/approved/CH01_ENV_HOME_CONCEPT_v01.jpg` |
 | 主角居所场景 | 2026-12-12 按定稿概念图搭好建筑壳体（木地板、泥墙木梁、格棂窗和窗外雾景、前矮墙门缺口、地毯） | `scripts/world/location_builder.gd`；规范见 `docs/production/HOME_SCENE_SPEC.md` |
 | 主角居所家具 GLB（10 件，含作者新增的右前角矮茶几组） | 2026-12-12 已装配，待作者本地看实机。4 件修了 UV（原文件在 `source/`） | `art/models/props/home/approved/`，登记 `data/props.json`；装配记录见规范第 7 节 |
-| 判官、阎罗王设定图和 3D 模型 | 作者 2026-12-12 推送（Tripo 绑骨，判官待机 / 走路，阎罗王另有坐姿）。阎罗王在殿里默认坐在宝座上 | `art/chapter_01/characters/judge/`、`yanluo/`；`art/models/judge/approved/`、`art/models/yanluo/approved/`，登记 `data/models.json` |
+| 判官、阎罗王设定图和 3D 模型 | 作者 2026-12-12 推送（Tripo 绑骨，判官待机 / 走路，阎罗王另有坐姿）。阎罗王在殿里默认坐在宝座上；实机精修时作者重做了他的坐姿（垂腿平脚、双拳搭扶手），锁住了判官待机的下半身防滑步 | `art/chapter_01/characters/judge/`、`yanluo/`；`art/models/judge/approved/`、`art/models/yanluo/approved/`，登记 `data/models.json` |
 | 阎罗殿概念图 | 已定稿（2026-12-12） | `art/chapter_01/environments/yanluo_hall/approved/CH01_ENV_YANLUO_HALL_CONCEPT_v01.jpg` |
 | 阎罗殿场景 | 2026-12-12 按定稿概念图做减法搭好建筑壳体（青石板地、石砖墙、贴墙红柱横梁、红毯、前矮墙门缺口、高台石阶护栏、「阎罗殿」牌匾） | `scripts/world/location_builder.gd`；规范见 `docs/production/YANLUO_HALL_SPEC.md` |
-| 阎罗殿陈设 GLB（5 件：宝座、屏风、判官案桌、宫灯 ×6、香炉 ×2） | 2026-12-12 已装配，待作者本地看实机 | `art/models/props/yanluo_hall/approved/`，登记 `data/props.json`；装配记录见规范第 7 节 |
+| 阎罗殿陈设 GLB（6 件：宝座、屏风、判官案桌、宫灯 ×6、香炉 ×2、青石小鬼雕像 ×10）和御用脚踏 | 2026-12-12 装配；作者当天实机精修并验收（提交 `4479f54`） | `art/models/props/yanluo_hall/approved/`，登记 `data/props.json`；装配记录见规范第 7 节 |
 | 主角立绘（普通、惊讶） | 待做 | — |
 | 判官立绘 | 待做 | — |
 
