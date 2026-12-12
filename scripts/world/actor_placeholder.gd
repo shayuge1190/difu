@@ -45,7 +45,12 @@ var _speaking := false
 var _bubble_on := false
 var _motion := Motion.IDLE
 var _bob_t := 0.0
+var _bob_speed := 2.0
+var _bob_phase := 0.0
+var _float_move := 0.0
+var _chirp_pop := 0.0
 var _body_base_y := 0.0
+var _body_base_yaw := 0.0
 
 
 static func create(id: String) -> ActorPlaceholder:
@@ -62,6 +67,11 @@ static func create(id: String) -> ActorPlaceholder:
 		a._build_capsule(c)
 	a.add_child(a.body)   # 第 0 个子节点是身体
 	a._body_base_y = a.body.position.y + (0.25 if a.floating else 0.0)
+	a._body_base_yaw = a.body.rotation.y
+	if a.floating:
+		# 大小幽灵错开节奏与相位，避免两只像同步机器人
+		a._bob_speed = 2.8 if id == "ghost_small" else 2.0
+		a._bob_phase = 2.1 if id == "ghost_small" else 0.0
 
 	a.overlay = Node3D.new()
 	a.overlay.name = "Overlay"
@@ -88,8 +98,8 @@ static func create(id: String) -> ActorPlaceholder:
 	a._marker.visible = false
 	a.overlay.add_child(a._marker)
 
-	# 主角的朝向由移动方向决定；其他角色的正式模型默认面向镜头（+Z）
-	if a.is_model and id != "player":
+	# 主角与随行漂浮幽灵的朝向由主角决定；其他静态 NPC 正式模型默认面向镜头（+Z）
+	if a.is_model and id != "player" and not a.floating:
 		a.rotation.y = PI
 	# 物理插值只给主角用（它在物理帧里移动，挂在 PlayerController 下继承插值）。
 	# 其他角色是摆放的，或在 _process 里跟随、浮动，开着插值反而会抖。
@@ -145,7 +155,8 @@ func _build_model(spec: Dictionary) -> void:
 	is_model = true
 	var players := model.find_children("*", "AnimationPlayer", true, false)
 	if players.is_empty():
-		push_warning("模型没有动画：%s" % spec.get("path"))
+		if not floating:
+			push_warning("模型没有动画：%s" % spec.get("path"))
 		return
 	anim = players[0]
 	anim_idle = ModelData.pick_animation(anim, ANIM_IDLE_KEYS)
@@ -210,8 +221,11 @@ func show_bubble(text: String) -> void:
 		_bubble.position.y = body_height + BUBBLE_HEIGHT
 		overlay.add_child(_bubble)
 	_bubble.offset = Vector2(bubble_side * BUBBLE_SIDE_OFFSET / _bubble.pixel_size, 0)
+	var was_on := _bubble_on
 	_bubble.text = ("（%s）" % text) if text != "" else ""
 	_bubble_on = text != ""
+	if _bubble_on and not was_on and floating:
+		_chirp_pop = 1.0
 	_refresh()
 
 
@@ -231,7 +245,26 @@ func _refresh() -> void:
 		_bubble.visible = _bubble_on
 
 
+## 漂浮角色（幽灵）当前的跟随移动速度，用于驱动前倾飞扑与欢快起伏动作。
+func set_float_speed(speed: float) -> void:
+	_float_move = clampf(speed / 4.5, 0.0, 1.0)
+
+
 func _process(delta: float) -> void:
 	if floating:
-		_bob_t += delta
-		body.position.y = _body_base_y + sin(_bob_t * 2.0) * 0.08
+		var freq := _bob_speed * (1.0 + _float_move * 0.65)
+		_bob_t += delta * freq
+		_chirp_pop = maxf(0.0, _chirp_pop - delta * 2.8)
+		var ph := _bob_t + _bob_phase
+		var wave := sin(ph)
+		var bounce := sin(_chirp_pop * PI) * 0.14
+		# 上下漂浮 + 叫声小蹦一下
+		body.position.y = _body_base_y + wave * (0.075 + _float_move * 0.03) + bounce
+		# 灵动摇摆：左右歪身、俏皮微摇头、跟随飞行时顺势前倾
+		var pitch := _float_move * 0.28 + sin(ph * 0.5) * 0.045 - bounce * 0.6
+		var roll := sin(ph * 0.72 + 0.6) * (0.12 + _float_move * 0.06)
+		var sway_yaw := sin(ph * 0.45 + 1.1) * (0.14 * (1.0 - _float_move * 0.5))
+		# 体积守恒 Q 弹果冻挤压拉伸（起落与叫声时更有弹性）
+		var sy := 1.0 + cos(ph) * 0.045 + bounce * 0.65
+		var sxz := 1.0 / sqrt(maxf(sy, 0.7))
+		body.basis = Basis.from_euler(Vector3(-pitch, sway_yaw, roll)) * Basis(Vector3.UP, _body_base_yaw) * Basis.from_scale(Vector3(sxz, sy, sxz))

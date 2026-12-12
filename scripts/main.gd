@@ -218,10 +218,16 @@ func set_ghost_bubbles(id: String, text: String) -> void:
 
 func _update_followers(delta: float) -> void:
 	var t := clampf(delta * 5.0, 0, 1)
+	var rt := clampf(delta * 8.0, 0, 1)
 	var p := player_view_pos()
+	var p_speed := Vector2(player.velocity.x, player.velocity.z).length()
 	for g in ghosts:
 		var goal: Vector3 = p + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
-		g.global_position = g.global_position.lerp(goal, t)
+		var prev: Vector3 = g.global_position
+		g.global_position = prev.lerp(goal, t)
+		g.rotation.y = lerp_angle(g.rotation.y, player.rotation.y, rt)
+		var g_speed := prev.distance_to(g.global_position) / maxf(delta, 0.001)
+		g.set_float_speed(maxf(p_speed, g_speed))
 	for i in followers.size():
 		var id: String = followers[i]
 		if actors.has(id):
@@ -331,6 +337,7 @@ func change_location(id: String) -> void:
 	place_player(info.spawn)
 	for g in ghosts:
 		g.global_position = info.spawn + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
+		g.rotation.y = player.rotation.y
 	for rid in LocationBuilder.RESIDENTS.get(id, []):
 		_spawn_actor(rid, info.spots.get(rid, Vector3.ZERO))
 	for i in followers.size():

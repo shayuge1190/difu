@@ -164,13 +164,14 @@ def main() -> int:
             for s in info["images"]:
                 if s and max(s) > MAX_TEXTURE:
                     warnings.append(f"贴图 {s[0]}x{s[1]} 超过 {MAX_TEXTURE}: {rel}")
-            # 家具是静态模型，不需要骨骼和动画
-            if is_prop:
-                if info["skins"] or info["anims"]:
+            # 家具与漂浮小幽灵（代码驱动漂浮）是静态模型，不需要骨骼和走路动画
+            is_ghost = "GHOST" in p.name.upper()
+            if is_prop or is_ghost:
+                if is_prop and (info["skins"] or info["anims"]):
                     warnings.append(f"家具模型带了骨骼或动画（静态家具不需要，可以去掉）: {rel}")
                 # Tripo 有的导出带两套 UV、贴图对应第二套，游戏里贴图会花（HOME_SCENE_SPEC.md 第 7 节）
                 if info["uv_sets"] > 1:
-                    warnings.append(f"家具模型有 {info['uv_sets']} 套 UV，贴图可能显示成花块，"
+                    warnings.append(f"静态模型有 {info['uv_sets']} 套 UV，贴图可能显示成花块，"
                                     f"用 tools/fix_glb_texcoord.py 处理: {rel}")
                 continue
             names = [a.lower() for a in info["anims"]]
