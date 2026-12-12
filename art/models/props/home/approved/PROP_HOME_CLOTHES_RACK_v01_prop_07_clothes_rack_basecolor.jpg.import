@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://gwlcju7ssnka"
-path="res://.godot/imported/PROP_HOME_CLOTHES_RACK_v01_prop_07_clothes_rack_basecolor.jpg-e53545c855c7cb9501aaf3c1a41139fd.ctex"
+path.s3tc="res://.godot/imported/PROP_HOME_CLOTHES_RACK_v01_prop_07_clothes_rack_basecolor.jpg-e53545c855c7cb9501aaf3c1a41139fd.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "199baa24e522d39f3840960dd5c430e7"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://art/models/props/home/approved/PROP_HOME_CLOTHES_RACK_v01_prop_07_clothes_rack_basecolor.jpg"
-dest_files=["res://.godot/imported/PROP_HOME_CLOTHES_RACK_v01_prop_07_clothes_rack_basecolor.jpg-e53545c855c7cb9501aaf3c1a41139fd.ctex"]
+dest_files=["res://.godot/imported/PROP_HOME_CLOTHES_RACK_v01_prop_07_clothes_rack_basecolor.jpg-e53545c855c7cb9501aaf3c1a41139fd.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

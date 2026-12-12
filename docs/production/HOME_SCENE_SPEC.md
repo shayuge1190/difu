@@ -74,7 +74,7 @@ art/models/props/home/
 ```
 
 - 文件名：`PROP_HOME_<家具>_vNN.glb`，见第 2 节；放进 `source/` 的原始导出改名为 `PROP_HOME_<家具>_SOURCE_vNN.glb`。不需要处理的文件只放 `approved/`，不留重复的一份。
-- Godot 导入时把模型里的贴图提取到模型旁边（`<模型名>_prop_NN_<家具>_basecolor.jpg` / `_normal.jpg`），和 `.import` 一起提交。
+- Godot 导入时把模型里的贴图提取到模型旁边（`<模型名>_prop_NN_<家具>_basecolor.jpg` / `_normal.jpg`），和 `.import` 一起提交。这些贴图的导入设置改成显存压缩（`compress/mode=2`），法线贴图标成法线（`compress/normal_map=1`），和主角模型一样；Godot 默认不压缩，10 件家具会多占约 200 MB 显存。
 - 登记：`data/props.json`，每件一条（`w` / `d` / `h` 就是第 2 节的宽、深、高）：
 
 ```json
