@@ -8,7 +8,7 @@ extends SceneTree
 ## 字体文件很大（25 MB），不进仓库；生成的 PNG 进仓库。规范见 docs/production/YANLUO_HALL_SPEC.md。
 
 const TEXT := "阎罗殿"
-const SIZE := Vector2i(1560, 472)        # 牌匾正面 3.12 × 0.94 米的比例；长宽都是 4 的倍数，方便 VRAM 压缩
+const SIZE := Vector2i(1764, 472)        # 牌匾正面 2.69 × 0.72 米的比例（2026-12-12 精修后）；长宽都是 4 的倍数，方便 VRAM 压缩
 const OUT := "res://art/chapter_01/environments/yanluo_hall/textures/CH01_ENV_YANLUO_HALL_PLAQUE_v01.png"
 const FONT_SIZE := 300
 const GLYPH_GAP := 80                    # 字间距（像素）
