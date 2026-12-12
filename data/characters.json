@@ -1,11 +1,11 @@
 {
-  "_note": "3D 占位角色表。作者 2026-12-08：只要有对话的角色都需要 2D 对话立绘（含狗、牛、两只幽灵）。幽灵只发叫声，叫声同时以 3D 头顶气泡显示。color/height 只是占位外观，不是角色设定。idle 只填写原稿中给出的固定台词。",
+  "_note": "3D 占位角色表。作者 2026-12-08：只要有对话的角色都需要 2D 对话立绘（含狗、牛、两只幽灵）。幽灵只发叫声，叫声同时以 3D 头顶气泡显示。color/height 只是占位外观，不是角色设定。idle 只填写原稿中给出的固定台词。name_label: false = 3D 头顶不显示名字（作者 2026-12-12：主角和两只幽灵一直在画面里，不需要名字；其他角色照常显示）。",
   "ghost_sound_pattern": "^[啾叽！？～…，、。!?~ ]+$",
   "by_name": {
-    "主角": {"id": "player", "color": "#2f3f6a", "height": 1.1},
+    "主角": {"id": "player", "color": "#2f3f6a", "height": 1.1, "name_label": false},
     "幽灵": {"id": "ghosts", "speaker_only": true, "ghost": true},
-    "幽灵（大）": {"id": "ghost_big", "color": "#e8f0ffaa", "height": 0.5, "radius": 0.25, "floating": true, "ghost": true},
-    "幽灵（小）": {"id": "ghost_small", "color": "#f0f8ffaa", "height": 0.32, "radius": 0.16, "floating": true, "ghost": true},
+    "幽灵（大）": {"id": "ghost_big", "color": "#e8f0ffaa", "height": 0.5, "radius": 0.25, "floating": true, "ghost": true, "name_label": false},
+    "幽灵（小）": {"id": "ghost_small", "color": "#f0f8ffaa", "height": 0.32, "radius": 0.16, "floating": true, "ghost": true, "name_label": false},
     "判官": {"id": "judge", "color": "#4a3a5a", "height": 1.55},
     "阎罗王": {"id": "yanluo", "color": "#6a1a14", "height": 1.7},
     "地藏菩萨": {"id": "dizang", "color": "#c9a24a", "height": 1.1, "idle": "地狱不空，誓不成佛"},

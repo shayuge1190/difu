@@ -56,7 +56,7 @@ func _ready() -> void:
 	for spec in [["ghost_big", Vector3(-0.6, 1.3, 0.3)], ["ghost_small", Vector3(0.6, 1.1, 0.4)]]:
 		var g := ActorPlaceholder.create(spec[0])
 		g.set_meta("offset", spec[1])
-		g.bubble_side = signf(spec[1].x)   # 气泡向外侧偏移，避开主角的名字标签
+		g.bubble_side = signf(spec[1].x)   # 气泡向外侧偏移，两只一起叫时互不遮挡，也不压住主角头顶的 ▼
 		add_child(g)
 		ghosts.append(g)
 

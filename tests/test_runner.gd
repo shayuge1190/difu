@@ -78,8 +78,8 @@ func _run() -> void:
 	check(_line("镜头落向判官").get("quest", "x") == "", "ch01：结尾（隐藏分支选项之前）不再显示任务")
 	var ql: Array = main.ui.quest_log
 	check(ql.has("任务完成：前往奈何桥") and ql.has("任务完成：返回阎罗殿复命"), "ch01：任务完成时短暂显示「任务完成：……」")
-	var lab: Label3D = main.player.visual._label
-	check(not lab.text.contains("\n") and lab.font_size <= 28, "主角名字标签为单行小字（%d 号）" % lab.font_size)
+	var named: Array = ([main.player.visual] + main.ghosts).filter(func(a): return a._label.is_visible_in_tree())
+	check(named.is_empty(), "主角和两只幽灵头顶不显示名字（作者 2026-12-12；实际显示 %d 个）" % named.size())
 
 	await run_loop_suite("ch02", "ch02_future", "直接回家", ["老大，那能不能不扣我工资？", "返回轮回殿", "映未来"],
 		["CH02_CG_01_MEMORY", "CH02_CG_02_PRESENT"], "CH02_CG_03_HIDDEN_FUTURE")
@@ -288,8 +288,8 @@ func play_chapter(chapter_id: String, prefer: Array, pc := 0, restore := {}) -> 
 			_portrait_errors.append("自由探索时立绘仍显示")
 		if main.player.input_enabled:
 			for g in main.ghosts:
-				if g.bubble_text() != "" or not g._label.is_visible_in_tree():
-					_portrait_errors.append("自由探索时 %s 的气泡未收起或名字标签未恢复" % g.actor_id)
+				if g.bubble_text() != "" or g._label.is_visible_in_tree():
+					_portrait_errors.append("自由探索时 %s 的气泡未收起或头顶显示了名字" % g.actor_id)
 		if main.ui.dialogue.is_open:
 			_record_line()
 			main.ui.dialogue.advance()
@@ -349,8 +349,8 @@ func _record_line() -> void:
 				_portrait_errors.append("幽灵叫声「%s」：%s 的气泡%s" % [r.text, g.actor_id, "未显示" if on else "不应显示"])
 			if g._marker.is_visible_in_tree():
 				_portrait_errors.append("幽灵出声时由气泡代替 ▼，%s 不应显示 ▼" % g.actor_id)
-			if g._label.is_visible_in_tree() == on:
-				_portrait_errors.append("%s 的名字标签%s" % [g.actor_id, "应由气泡代替" if on else "应保留"])
+			if g._label.is_visible_in_tree():
+				_portrait_errors.append("%s 头顶不应显示名字" % g.actor_id)
 		_check_bubble_layout(r)
 	if p.shown_portrait != r.speaker:
 		_portrait_errors.append("立绘未同步切换到说话人 %s（显示 %s）：%s" % [r.speaker, p.shown_portrait, r.text])
@@ -399,9 +399,9 @@ func _check_talk_camera(r: Dictionary) -> void:
 			issues.append("人物在立绘左侧区域之外 %s" % sp.round())
 	if pts[0].distance_to(pts[1]) < 60:
 		issues.append("两人头部仅相隔 %.0f px" % pts[0].distance_to(pts[1]))
-	var la: Rect2 = text_rect(main.player.visual._label)
-	var lb: Rect2 = text_rect(main.actors[other]._label)
-	if la.intersects(lb):
+	var pl: Label3D = main.player.visual._label
+	var ol: Label3D = main.actors[other]._label
+	if pl.is_visible_in_tree() and ol.is_visible_in_tree() and text_rect(pl).intersects(text_rect(ol)):
 		issues.append("两人名字标签重叠")
 	if not issues.is_empty():
 		_cam_deferred.append("%s（主角与%s）：%s" % [r.text.substr(0, 10), other, "；".join(issues)])
@@ -436,6 +436,12 @@ func text_rect(l: Label3D) -> Rect2:
 	var px: Vector2 = sz * l.pixel_size * ppm
 	var off := Vector2(l.offset.x, -l.offset.y) * l.pixel_size * ppm
 	return Rect2(Vector2(sp.x, sp.y) + off - px / 2.0, px)
+
+
+## 主角、两只幽灵和场上角色的头顶文字层都可见（里面的 ▼、气泡、名字各自按规则显示）。
+func overlays_shown() -> bool:
+	var owners: Array = [main.player.visual] + main.ghosts + main.actors.values()
+	return not owners.is_empty() and owners.all(func(o): return o.overlay.is_visible_in_tree())
 
 
 ## 当前可见的 3D 头顶文字：[[角色 id, Label3D], ...]
@@ -554,7 +560,7 @@ func test_portrait_unit() -> void:
 	ui.choice.pick(0)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	check(overlay_texts().size() >= 3, "菜单关闭后 3D 头顶文字恢复")
+	check(overlays_shown(), "菜单关闭后 3D 头顶文字层恢复（▼、气泡要用）")
 	ui.present_line("say", {"speaker": "judge", "text": "占位"})
 	# 旁白隐藏立绘
 	ui.present_line("narr", {"text": "旁白测试"})
@@ -594,7 +600,7 @@ func test_character_model() -> void:
 		p.set_moving(false)
 		check(p.anim.current_animation == p.anim_idle, "停下后回到待机动画")
 		check(p.anim.get_animation(p.anim_walk).loop_mode == Animation.LOOP_LINEAR, "走路动画循环播放")
-	check(absf(p._label.position.y - (1.1 + 0.45)) < 0.001, "头顶文字按模型身高放置")
+	check(absf(p._marker.position.y - (1.1 + ActorPlaceholder.MARKER_HEIGHT_NO_NAME)) < 0.001, "头顶 ▼ 按模型身高放置")
 	check(not p._label.text.contains("占位"), "正式模型不再标注〔占位〕")
 	p.queue_free()
 	var j := ActorPlaceholder.create("judge")
@@ -700,7 +706,7 @@ func test_title_screen() -> void:
 	main.ui.choice.pick(idx)
 	await get_tree().process_frame
 	check(not main.in_title and not main.ui.title_backdrop.visible, "选择新游戏后离开标题，遮罩隐藏")
-	check(overlay_texts().size() >= 3, "离开标题后主角与两只幽灵的名字标签恢复显示")
+	check(overlays_shown(), "离开标题后主角与两只幽灵的头顶文字层恢复（▼、气泡要用）")
 	check(main.teleport_marker != null and main.teleport_marker.visible, "离开标题后传送点恢复显示")
 	main.runner.stop()
 	for i in 120:

@@ -4,13 +4,16 @@ extends Node3D
 ## 加头顶文字（名字标签、说话标记 ▼、幽灵叫声气泡）。
 
 ## 幽灵叫声气泡：身体顶部以上的高度（米）、向外侧偏移的距离（米）、字号。
-## 数值按 1920×1080 画面实测：气泡不压住主角与另一只幽灵的名字标签（见 tests/test_runner.gd 气泡检查）。
+## 数值按 1920×1080 画面实测：气泡不压住其他头顶文字（见 tests/test_runner.gd 气泡检查）。
 const BUBBLE_HEIGHT := 0.5
 const BUBBLE_SIDE_OFFSET := 0.9
 const BUBBLE_FONT := 28
 ## 名字标签字号（单行）。2026-12-11 实机验收：两行 48 号的主角标签过大，改为单行。
 const NAME_FONT := 28
 const GHOST_NAME_FONT := 24
+## 说话标记 ▼ 在身体顶部以上的高度（米）：有名字标签时在名字上方；不显示名字的角色（主角、两只幽灵）放在名字原来的位置，贴着头顶。
+const MARKER_HEIGHT := 0.95
+const MARKER_HEIGHT_NO_NAME := 0.5
 ## 动画名关键字（不区分大小写）。AI 建模工具导出的名字不统一，按关键字自动识别。
 const ANIM_IDLE_KEYS := ["idle", "stand", "breath", "wait", "待机"]
 const ANIM_WALK_KEYS := ["walk", "走", "jog", "move"]
@@ -24,6 +27,8 @@ enum Motion { IDLE, WALK, RUN }
 
 var actor_id := ""
 var display_name := ""
+## 头顶是否显示名字（data/characters.json 的 name_label；主角和两只幽灵为 false）。
+var show_name := true
 ## 头顶文字都挂在 overlay 下，标题画面等场合整体隐藏。
 var overlay: Node3D
 ## 气泡偏移方向：-1 向画面左侧，1 向右侧，0 正上方。两只幽灵由 main.gd 按跟随位置设置。
@@ -58,6 +63,7 @@ static func create(id: String) -> ActorPlaceholder:
 	a.actor_id = id
 	var c := StoryData.character_by_id(id)
 	a.display_name = String(c.get("name", id))
+	a.show_name = bool(c.get("name_label", true))
 	a.floating = bool(c.get("floating", false))
 	a.body_height = float(c.get("height", 1.4))
 	var spec := ModelData.spec(id)
@@ -86,11 +92,12 @@ static func create(id: String) -> ActorPlaceholder:
 	a._label.font_size = GHOST_NAME_FONT if ghost else NAME_FONT
 	a._label.pixel_size = 0.006
 	a._label.outline_size = 8
+	a._label.visible = a.show_name
 	a.overlay.add_child(a._label)
 
 	a._marker = Label3D.new()
 	a._marker.text = "▼"
-	a._marker.position.y = a.body_height + 0.95
+	a._marker.position.y = a.body_height + (MARKER_HEIGHT if a.show_name else MARKER_HEIGHT_NO_NAME)
 	a._marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	a._marker.modulate = Color(1, 0.8, 0.3)
 	a._marker.font_size = 64
@@ -207,7 +214,7 @@ func _apply_anim(blend := BLEND_TIME) -> void:
 
 
 ## 头顶气泡（两只幽灵的叫声）。text 为空时隐藏。
-## 气泡显示期间，它代替这只幽灵的名字标签和 ▼ 标记（气泡本身就表明是谁在出声）。
+## 气泡显示期间，它代替这只幽灵的 ▼ 标记（气泡本身就表明是谁在出声）；显示名字的角色也同时收起名字。
 func show_bubble(text: String) -> void:
 	if _bubble == null:
 		_bubble = Label3D.new()
@@ -239,7 +246,7 @@ func set_speaking(v: bool) -> void:
 
 
 func _refresh() -> void:
-	_label.visible = not _bubble_on
+	_label.visible = show_name and not _bubble_on
 	_marker.visible = _speaking and not _bubble_on
 	if _bubble:
 		_bubble.visible = _bubble_on
