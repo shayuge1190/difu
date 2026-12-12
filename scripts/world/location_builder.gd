@@ -1277,13 +1277,14 @@ static func _hall_furniture(root: Node3D) -> Vector3:
 	_hall_footstool(root, throne + Vector3(0, 0, 0.56))                        # 宝座前玄黑鎏金御用脚踏，承托阎罗王双靴稳稳着实
 	_prop(root, "yanluo_screen", Vector3(0, HALL_DAIS_H, -15.4), 0)           # 宝座背后；屏风脚离后墙约 3 厘米
 	var desk := Vector3(0, 0, -10.2)
-	var desk_node := _prop(root, "yanluo_judge_desk", desk, 0)                # 红毯尽头正中；判官站在案桌前右侧
+	var desk_yaw := 180.0
+	var desk_node := _prop(root, "yanluo_judge_desk", desk, desk_yaw)          # 红毯尽头正中，调头面向判官办公方向
 	# 案桌自带的小案灯：暖光放在登记的 lamp_box 中心，灯罩发光只加在这个范围里
 	var lb := PropData.box("yanluo_judge_desk", "lamp_box", AABB(Vector3(0.58, 0.99, -0.31), Vector3(0.24, 0.18, 0.23)))
-	var lamp := desk + lb.get_center()
+	var lamp := desk + Basis(Vector3.UP, deg_to_rad(desk_yaw)) * lb.get_center()
 	var desk_model := desk_node.get_node_or_null("Model") as Node3D
 	if desk_model:
-		_shade_glow(desk_model, desk.y + lb.position.y, desk.y + lb.end.y, _world_rect(desk, 0.0, lb))
+		_shade_glow(desk_model, desk.y + lb.position.y, desk.y + lb.end.y, _world_rect(desk, desk_yaw, lb))
 	var n := 0
 	for z in [12.4, 0.0, -12.4]:                                              # 宫灯：两侧墙边各 3 盏，在两根红柱中间
 		for s in [-1.0, 1.0]:
@@ -1305,7 +1306,7 @@ static func _hall_furniture(root: Node3D) -> Vector3:
 		_glow(root, top + Vector3(0, 0.15, 0), 0.30, Color(0.95, 0.94, 0.92, 0.08))
 		_light(root, top + Vector3(0, 0.3, 0), Color(0.96, 0.93, 0.88), 2.2, 0.22)
 	var sn := 0
-	for z in [10.6, 5.8, 1.0, -3.8, -8.6]:                                    # 青石小鬼雕像：5 对共 10 尊对称列队，面朝中央红毯
+	for z in [14.2, 9.6, 5.0, 0.4, -4.2, -8.8]:                               # 青石小鬼雕像：6 对共 12 尊等距对称列队，面朝中央红毯
 		for s in [-1.0, 1.0]:
 			sn += 1
 			_prop(root, "yanluo_imp_statue", Vector3(s * 3.3, 0, z), -90.0 * s, true, "yanluo_imp_statue_%d" % sn)

@@ -16,6 +16,6 @@
     "yanluo_judge_desk": {"name": "判官大案桌（含生死簿、卷轴、笔筒、砚台、纸罩小案灯）", "path": "res://art/models/props/yanluo_hall/approved/PROP_YANLUO_JUDGE_DESK_v01.glb", "w": 2.000, "d": 0.918, "h": 1.225, "yaw_offset": -90, "top": 0.81, "lamp_box": [0.58, 0.99, -0.31, 0.82, 1.17, -0.08]},
     "yanluo_lantern": {"name": "朱漆落地宫灯（6 处复用）", "path": "res://art/models/props/yanluo_hall/approved/PROP_YANLUO_LANTERN_v01.glb", "w": 0.823, "d": 0.881, "h": 2.200, "yaw_offset": -90, "shade": [1.39, 1.76]},
     "yanluo_incense": {"name": "青铜三足大香炉（2 处复用）", "path": "res://art/models/props/yanluo_hall/approved/PROP_YANLUO_INCENSE_v01.glb", "w": 0.856, "d": 0.855, "h": 1.100, "yaw_offset": -90, "smoke": [0, 1.07, 0]},
-    "yanluo_imp_statue": {"name": "青石肃静小鬼雕像（10 处复用）", "path": "res://art/models/props/yanluo_hall/approved/PROP_YANLUO_IMP_STATUE_v01.glb", "w": 0.659, "d": 0.553, "h": 1.400, "yaw_offset": -90}
+    "yanluo_imp_statue": {"name": "青石肃静小鬼雕像（12 处复用）", "path": "res://art/models/props/yanluo_hall/approved/PROP_YANLUO_IMP_STATUE_v01.glb", "w": 0.659, "d": 0.553, "h": 1.400, "yaw_offset": -90}
   }
 }

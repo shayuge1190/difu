@@ -223,8 +223,28 @@ func _update_followers(delta: float) -> void:
 	var rt := clampf(delta * 8.0, 0, 1)
 	var p := player_view_pos()
 	var p_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	var w3d := world.get_world_3d()
+	var space := w3d.direct_space_state if w3d else null
 	for g in ghosts:
 		var goal: Vector3 = p + (g.get_meta("offset") as Vector3) - Vector3(0, 1.0, 0)
+		if space:
+			var rad := 0.28 if g.actor_id == "ghost_big" else 0.22
+			var check_y := goal.y + 0.35
+			var from := Vector3(p.x, check_y, p.z)
+			var flat := Vector3(goal.x - p.x, 0.0, goal.z - p.z)
+			var dist := flat.length()
+			if dist > 0.05:
+				var dir := flat / dist
+				var q := PhysicsRayQueryParameters3D.create(from, from + dir * (dist + rad))
+				q.exclude = [player.get_rid()]
+				var hit := space.intersect_ray(q)
+				if not hit.is_empty():
+					var hit_d := Vector2(hit.position.x - p.x, hit.position.z - p.z).length()
+					var safe_d := maxf(0.16, hit_d - rad)
+					goal.x = p.x + dir.x * safe_d
+					goal.z = p.z + dir.z * safe_d
+					if safe_d < 0.42:
+						goal.y += (0.42 - safe_d) * 1.15
 		var prev: Vector3 = g.global_position
 		g.global_position = prev.lerp(goal, t)
 		g.rotation.y = lerp_angle(g.rotation.y, player.rotation.y, rt)
