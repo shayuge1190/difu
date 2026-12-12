@@ -35,19 +35,15 @@ static func build(id: String, root: Node3D) -> Dictionary:
 	var info := {"spawn": Vector3.ZERO, "teleport": null, "spots": {}, "bg": Color(0.08, 0.08, 0.12)}
 	match id:
 		"home":
-			# 原稿：屋里没啥家具，空空荡荡。只放作者要的床、桌子、衣柜；房门就是传送点（原稿"冲出门，传送进阎罗殿"）。
-			# 房门、衣柜这类高的东西都靠后墙：镜头从前上方往后看，靠前墙会挡住主角；对话镜头在右前方，右前方只放矮的桌子。
-			info.bg = Color(0.1, 0.09, 0.12)
-			_floor(root, Vector3(8, 0.2, 8), Color(0.35, 0.27, 0.2))
-			_walls(root, 8, 8, 3.0, Color(0.42, 0.36, 0.3), true)
-			_door(root, 0.0, -3.85)                         # 后墙正中的房门
-			_bed(root, Vector3(-3.2, 0, -2.85))             # 左后角，床头靠后墙
-			_wardrobe(root, Vector3(3.1, 0, -3.55))         # 右后角，背靠后墙
-			_table(root, Vector3(2.6, 0, 0.2))              # 右侧中间
-			_light(root, Vector3(0, 2.6, 0), Color(1.0, 0.8, 0.55), 10.0)
+			# 照作者定稿概念图（art/chapter_01/environments/home/approved/CH01_ENV_HOME_CONCEPT_v01.jpg，2026-12-12）：
+			# 木地板、米灰泥墙配木柱屋梁，后墙正中木格棂窗，前矮墙中间留门缺口（原稿"冲出门，传送进阎罗殿"）。
+			# 家具都贴墙放，中间大片留白，右墙前不放东西。尺寸、模型登记见 data/props.json。
+			info.bg = Color(0.12, 0.16, 0.2)
+			_home_shell(root)
+			_home_furniture(root)
 			info.spawn = Vector3(-1.2, 0, -1.2)
-			info.teleport = Vector3(0, 0, -3.2)
-			info["teleport_door"] = true                    # 传送点画成门前地上的一道微光，不画青色圆盘
+			info.teleport = Vector3(0, 0, 3.2)
+			info["teleport_door"] = true                    # 传送点画成门缺口里地上的一道微光，不画青色圆盘
 			info.spots = {"guest_0": Vector3(0.6, 0, 2.0), "guest_1": Vector3(-0.8, 0, 2.2)}
 		"yanluo_hall":
 			info.bg = Color(0.07, 0.05, 0.06)
@@ -218,112 +214,14 @@ static func _walls(root: Node3D, w: float, d: float, h: float, color: Color, low
 	_box(root, Vector3(w, fh, 0.3), Vector3(0, fh / 2, d / 2), color)
 
 
-static func _light(root: Node3D, pos: Vector3, color: Color, rng: float) -> void:
+static func _light(root: Node3D, pos: Vector3, color: Color, rng: float, energy := 1.4) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.position = pos
 	l.light_color = color
 	l.omni_range = rng
-	l.light_energy = 1.4
+	l.light_energy = energy
 	root.add_child(l)
-
-
-# ---- 主角居所的家具：基础几何体拼的占位，正式美术到位后换成 GLB，摆放位置和碰撞范围不变 ----
-
-const WOOD_DARK := Color(0.3, 0.19, 0.12)
-const WOOD := Color(0.47, 0.31, 0.19)
-const WOOD_LIGHT := Color(0.58, 0.41, 0.26)
-const LACQUER := Color(0.5, 0.2, 0.13)      # 房门的红褐色漆
-const LACQUER_DARK := Color(0.4, 0.15, 0.1)
-const BRASS := Color(0.8, 0.64, 0.32)
-
-
-## 只做外观、不挡人的零件；每件家具另加一个整体碰撞盒。
-static func _part(root: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:
-	_box(root, size, pos, color, false)
-
-
-## 古风双开木门，贴在后墙内侧。x：门中心；wall_z：后墙内表面的 z。门洞宽 1.2 米、高 2.1 米（判官 1.55 米也进得来）。
-static func _door(root: Node3D, x: float, wall_z: float) -> void:
-	var z := wall_z
-	_part(root, Vector3(0.12, 2.24, 0.14), Vector3(x - 0.66, 1.12, z + 0.07), WOOD_DARK)   # 门框左右立柱
-	_part(root, Vector3(0.12, 2.24, 0.14), Vector3(x + 0.66, 1.12, z + 0.07), WOOD_DARK)
-	_part(root, Vector3(1.48, 0.14, 0.16), Vector3(x, 2.17, z + 0.08), WOOD_DARK)          # 门楣
-	_part(root, Vector3(1.32, 0.06, 0.16), Vector3(x, 0.03, z + 0.08), WOOD_DARK)          # 门槛
-	for s in [-1.0, 1.0]:
-		var lx: float = x + s * 0.3
-		_part(root, Vector3(0.59, 2.04, 0.05), Vector3(lx, 1.08, z + 0.025), LACQUER)       # 门扇
-		_part(root, Vector3(0.42, 0.78, 0.012), Vector3(lx, 1.5, z + 0.056), LACQUER_DARK)  # 上、下两块门板
-		_part(root, Vector3(0.42, 0.6, 0.012), Vector3(lx, 0.5, z + 0.056), LACQUER_DARK)
-		var ring := MeshInstance3D.new()                                                    # 铜门环
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.035
-		tm.outer_radius = 0.055
-		tm.material = _mat(BRASS)
-		ring.mesh = tm
-		ring.rotation.x = PI / 2
-		ring.position = Vector3(x + s * 0.08, 1.05, z + 0.075)
-		root.add_child(ring)
-	_part(root, Vector3(0.015, 2.04, 0.055), Vector3(x, 1.08, z + 0.028), WOOD_DARK)       # 两扇门中间的缝
-	_collider(root, Vector3(1.48, 2.24, 0.16), Vector3(x, 1.12, z + 0.08))
-
-
-## 传送点在门前的标记：地上一道淡淡的青色微光（main.gd 创建，标题画面隐藏）。
-static func door_marker(root: Node3D, pos: Vector3) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(1.1, 0.02, 0.6)
-	mesh.material = _mat(Color(0.4, 0.9, 1.0, 0.45), true)
-	mi.mesh = mesh
-	mi.position = pos + Vector3(0, 0.012, -0.05)
-	root.add_child(mi)
-	return mi
-
-
-## 木床：床头朝 -Z（靠墙）。base：床的地面中心。宽 1.2 米、长 2.0 米，床面高约 0.46 米。
-static func _bed(root: Node3D, base: Vector3) -> void:
-	var w := 1.2
-	var l := 2.0
-	var z0 := base.z - l / 2                                                                # 床头一端
-	for sx in [-1.0, 1.0]:
-		for sz in [0.06, l - 0.06]:
-			_part(root, Vector3(0.1, 0.14, 0.1), Vector3(base.x + sx * (w / 2 - 0.06), 0.07, z0 + sz), WOOD_DARK)  # 床脚
-	# 床架夹在床头板和床尾板之间（长度 l-0.18）：不和床尾板外表面共面，否则近处会闪条纹
-	_part(root, Vector3(w, 0.18, l - 0.18), Vector3(base.x, 0.23, base.z + 0.01), WOOD)     # 床架
-	_part(root, Vector3(w - 0.08, 0.14, l - 0.1), Vector3(base.x, 0.39, base.z), Color(0.86, 0.83, 0.75))  # 褥子
-	_part(root, Vector3(w - 0.02, 0.1, 1.33), Vector3(base.x, 0.51, z0 + 1.285), Color(0.24, 0.36, 0.42))  # 被子
-	_part(root, Vector3(w * 0.62, 0.12, 0.34), Vector3(base.x, 0.52, z0 + 0.3), Color(0.92, 0.9, 0.82))    # 枕头
-	_part(root, Vector3(w + 0.04, 0.9, 0.1), Vector3(base.x, 0.45, z0 + 0.05), WOOD_DARK)  # 床头板
-	_part(root, Vector3(w + 0.04, 0.06, 0.14), Vector3(base.x, 0.93, z0 + 0.05), WOOD)     # 床头板顶边
-	_part(root, Vector3(w + 0.04, 0.6, 0.08), Vector3(base.x, 0.3, z0 + l - 0.04), WOOD_DARK)  # 床尾板
-	_collider(root, Vector3(w + 0.04, 0.6, l), Vector3(base.x, 0.3, base.z))
-
-
-## 古风立柜（衣柜）：正面朝 +Z，背靠墙。base：柜子的地面中心。宽 1.3 米、深 0.6 米、高 1.9 米。
-static func _wardrobe(root: Node3D, base: Vector3) -> void:
-	var w := 1.3
-	var d := 0.6
-	var h := 1.9
-	var front := base.z + d / 2
-	_part(root, Vector3(w, 0.1, d), Vector3(base.x, 0.05, base.z), WOOD_DARK)              # 底座
-	_part(root, Vector3(w - 0.04, h - 0.18, d - 0.04), Vector3(base.x, 0.1 + (h - 0.18) / 2, base.z), WOOD)  # 柜身
-	_part(root, Vector3(w + 0.08, 0.08, d + 0.06), Vector3(base.x, h - 0.04, base.z), WOOD_DARK)  # 顶檐
-	for s in [-1.0, 1.0]:
-		var dx: float = base.x + s * (w / 4 - 0.005)
-		_part(root, Vector3(w / 2 - 0.07, h - 0.36, 0.03), Vector3(dx, 0.98, front - 0.005), WOOD_LIGHT)   # 两扇柜门
-		_part(root, Vector3(w / 2 - 0.2, 0.62, 0.012), Vector3(dx, 1.36, front + 0.014), WOOD)             # 柜门上、下两块门板
-		_part(root, Vector3(w / 2 - 0.2, 0.5, 0.012), Vector3(dx, 0.62, front + 0.014), WOOD)
-		_part(root, Vector3(0.03, 0.16, 0.03), Vector3(base.x + s * 0.06, 1.0, front + 0.025), BRASS)   # 拉手
-	_collider(root, Vector3(w + 0.08, h, d + 0.06), Vector3(base.x, h / 2, base.z))
-
-
-## 方桌：桌面 1.0 × 0.75 米，高 0.69 米。base：桌子的地面中心。
-static func _table(root: Node3D, base: Vector3) -> void:
-	_part(root, Vector3(1.0, 0.06, 0.75), Vector3(base.x, 0.66, base.z), WOOD)               # 桌面
-	_part(root, Vector3(0.9, 0.07, 0.66), Vector3(base.x, 0.595, base.z), WOOD_DARK)         # 桌面下的横档
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			_part(root, Vector3(0.08, 0.63, 0.08), Vector3(base.x + sx * 0.42, 0.315, base.z + sz * 0.3), WOOD_DARK)  # 桌腿
-	_collider(root, Vector3(1.0, 0.69, 0.75), Vector3(base.x, 0.345, base.z))
+	return l
 
 
 static func _ghost_soul(root: Node3D, pos: Vector3) -> void:
@@ -335,3 +233,615 @@ static func _ghost_soul(root: Node3D, pos: Vector3) -> void:
 	mi.mesh = mesh
 	mi.position = pos + Vector3(0, 0.65, 0)
 	root.add_child(mi)
+
+
+# ---- 主角居所：建筑壳体（木地板、泥墙木梁、格棂窗、前矮墙门缺口、地毯）+ 家具落位 ----
+# 照作者定稿概念图搭。家具先用基础几何体占位；作者的 GLB 登记进 data/props.json 后自动换上，位置、尺寸、碰撞盒不变。
+
+const HOME_IN := 3.85        # 墙内表面到房间中心（房间 8 × 8 米，墙厚 0.3）
+const HOME_WALL_H := 2.8     # 泥墙高，上面再压 0.25 米顶梁
+const HOME_FRONT_H := 0.55   # 前矮墙高
+const HOME_DOOR_HALF := 0.7  # 门缺口半宽（缺口 1.4 米）
+const HOME_WIN_HALF := 0.8   # 窗洞半宽（窗 1.6 米）
+const HOME_WIN_Y := Vector2(0.95, 2.08)   # 窗台、窗顶高度（窗顶就是腰梁底）
+const HOME_DESK_TOP := 0.72  # 桌面高（台灯放在这个高度）；换上书桌模型后按模型实测改
+const PLASTER := Color(0.85, 0.81, 0.73)        # 米灰泥墙
+const PLASTER_LOW := Color(0.84, 0.83, 0.8)     # 前矮墙偏灰白
+const BEAM := Color(0.45, 0.28, 0.16)           # 木柱、屋梁
+const FLOOR_WOOD := Color(0.55, 0.36, 0.22)
+const WOOD_DARK := Color(0.36, 0.22, 0.13)
+const WOOD := Color(0.5, 0.32, 0.19)
+const WOOD_LIGHT := Color(0.6, 0.41, 0.26)
+const BRASS := Color(0.8, 0.64, 0.32)
+const TEAL := Color(0.36, 0.53, 0.55)           # 被子、地毯边、衣服的青色（和主角衣服一个色系）
+const CREAM := Color(0.88, 0.84, 0.74)
+const LANTERN_PAPER := Color(1.0, 0.84, 0.6)
+
+## 木地板：地板缝、木纹、每块深浅都用世界坐标算，不用贴图。地板顺着前后方向（Z）铺，接缝错开。
+const FLOOR_SHADER := """
+shader_type spatial;
+uniform vec3 base : source_color = vec3(0.55, 0.36, 0.22);
+uniform float plank_w = 0.22;
+uniform float plank_l = 1.7;
+varying vec3 wp;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float u = wp.x / plank_w;
+	float col = floor(u);
+	float v = (wp.z + hash(vec2(col, 0.37)) * plank_l) / plank_l;
+	float h = hash(vec2(col, floor(v)));
+	vec3 c = base * (0.84 + 0.28 * h);
+	c *= 0.9 + 0.2 * vnoise(vec2(wp.x * 40.0 + h * 17.0, wp.z * 1.6 + h * 5.0));
+	float du = min(fract(u), 1.0 - fract(u));
+	float dv = min(fract(v), 1.0 - fract(v));
+	float seam = smoothstep(0.0, max(0.025, fwidth(u) * 1.5), du) * smoothstep(0.0, max(0.006, fwidth(v) * 1.5), dv);
+	ALBEDO = c * mix(0.42, 1.0, seam);
+	ROUGHNESS = 0.5;
+	SPECULAR = 0.45;
+}
+"""
+
+## 泥墙：底色上叠几层很淡的斑驳，看起来是抹的灰泥，不是纯色板。
+const PLASTER_SHADER := """
+shader_type spatial;
+uniform vec3 base : source_color = vec3(0.85, 0.81, 0.73);
+varying vec3 wp;
+float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float vnoise3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y);
+	float b = mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y);
+	return mix(a, b, f.z);
+}
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float n = vnoise3(wp * 1.4) * 0.6 + vnoise3(wp * 4.3) * 0.3 + vnoise3(wp * 13.0) * 0.1;
+	ALBEDO = base * (0.9 + 0.14 * n);
+	ROUGHNESS = 0.95;
+}
+"""
+
+## 窗外：淡青蓝的夜雾，雾慢慢飘，远处几点暖色灯火微微闪。不受屋里灯光影响（unshaded）。
+const WINDOW_VIEW_SHADER := """
+shader_type spatial;
+render_mode unshaded;
+uniform vec3 top : source_color = vec3(0.09, 0.17, 0.26);
+uniform vec3 low : source_color = vec3(0.42, 0.62, 0.7);
+uniform vec3 fire : source_color = vec3(1.0, 0.74, 0.42);
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float s = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 4; i++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; }
+	return s;
+}
+void fragment() {
+	float h = 1.0 - UV.y;
+	vec3 c = mix(low, top, smoothstep(0.05, 1.0, h));
+	float ridge = 0.32 + 0.1 * fbm(vec2(UV.x * 2.5, 3.7));
+	c = mix(c, top * 0.85, (1.0 - smoothstep(ridge - 0.02, ridge + 0.02, h)) * 0.4);
+	float f = fbm(vec2(UV.x * 2.4 + TIME * 0.015, UV.y * 3.2 + TIME * 0.004));
+	c = mix(c, vec3(0.74, 0.86, 0.9), smoothstep(0.45, 0.85, f) * 0.5);
+	for (int i = 0; i < 7; i++) {
+		float fi = float(i);
+		vec2 p = vec2(0.08 + 0.84 * hash(vec2(fi, 3.1)), 0.3 + 0.45 * hash(vec2(fi, 7.7)));
+		float r = 0.012 + 0.014 * hash(vec2(fi, 9.3));
+		float fl = 0.8 + 0.2 * sin(TIME * (1.1 + fi * 0.7) + fi * 2.0);
+		vec2 d = (UV - p) * vec2(1.42, 1.0);
+		c += fire * fl * exp(-dot(d, d) / (r * r));
+	}
+	ALBEDO = c;
+}
+"""
+
+static var _shaders: Dictionary = {}
+static var _soft_tex: GradientTexture2D
+
+
+static func _shader_mat(code: String, base = null) -> ShaderMaterial:
+	if not _shaders.has(code):
+		var sh := Shader.new()
+		sh.code = code
+		_shaders[code] = sh
+	var m := ShaderMaterial.new()
+	m.shader = _shaders[code]
+	if base is Color:
+		m.set_shader_parameter("base", base)
+	return m
+
+
+## 中间不透明、往外渐隐的圆形贴图（家具假阴影、灯笼光晕共用）。
+static func _soft_texture() -> GradientTexture2D:
+	if _soft_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		_soft_tex = GradientTexture2D.new()
+		_soft_tex.gradient = g
+		_soft_tex.fill = GradientTexture2D.FILL_RADIAL
+		_soft_tex.fill_from = Vector2(0.5, 0.5)
+		_soft_tex.fill_to = Vector2(1.0, 0.5)
+		_soft_tex.width = 128
+		_soft_tex.height = 128
+	return _soft_tex
+
+
+## 只做外观、不挡人的零件；碰撞盒另外按整件加。
+static func _part(root: Node3D, size: Vector3, pos: Vector3, color: Color, emissive := false) -> void:
+	_box(root, size, pos, color, false, emissive)
+
+
+## 泥墙面（不挡人；墙的碰撞盒另外整面加）。
+static func _plaster(root: Node3D, size: Vector3, pos: Vector3, color := PLASTER) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = _shader_mat(PLASTER_SHADER, color)
+	mi.mesh = bm
+	mi.position = pos
+	root.add_child(mi)
+
+
+## 贴在墙内表面的木构件（柱、梁、踢脚、护墙板）。side：back / left / right；
+## a0..a1：沿墙的范围（后墙是 x，侧墙是 z）；y0..y1：高度；p：凸出墙面多少米。
+static func _wall_wood(root: Node3D, side: String, a0: float, a1: float, y0: float, y1: float, p: float, color := BEAM) -> void:
+	var depth := 0.04 + p
+	var off := HOME_IN + 0.04 - depth / 2
+	var mid := (a0 + a1) / 2
+	var y := (y0 + y1) / 2
+	match side:
+		"back":
+			_part(root, Vector3(a1 - a0, y1 - y0, depth), Vector3(mid, y, -off), color)
+		"left":
+			_part(root, Vector3(depth, y1 - y0, a1 - a0), Vector3(-off, y, mid), color)
+		"right":
+			_part(root, Vector3(depth, y1 - y0, a1 - a0), Vector3(off, y, mid), color)
+
+
+## 家具底下一块淡淡的假阴影（场景没开实时阴影，没有它家具像浮在地上）。
+static func _blob_shadow(root: Node3D, w: float, d: float, strength := 0.45) -> void:
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(w, d)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.08, 0.05, 0.03, strength)
+	m.albedo_texture = _soft_texture()
+	pm.material = m
+	mi.mesh = pm
+	mi.position.y = 0.004
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+
+## 灯笼的光晕：始终面向镜头的一片柔光（相当于假的泛光）。
+static func _glow(root: Node3D, pos: Vector3, radius: float, color: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(radius * 2, radius * 2)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_color = color
+	m.albedo_texture = _soft_texture()
+	qm.material = m
+	mi.mesh = qm
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+
+static func _home_shell(root: Node3D) -> void:
+	var fl := MeshInstance3D.new()                                         # 木地板
+	var fm := BoxMesh.new()
+	fm.size = Vector3(8, 0.2, 8)
+	fm.material = _shader_mat(FLOOR_SHADER, FLOOR_WOOD)
+	fl.mesh = fm
+	fl.position.y = -0.1
+	root.add_child(fl)
+	_collider(root, Vector3(8, 0.2, 8), Vector3(0, -0.1, 0))
+	# 墙的碰撞：三面高墙整面挡；前面一整条也挡（门缺口不能走出去，出门靠传送）
+	_collider(root, Vector3(8.3, 3.05, 0.3), Vector3(0, 1.525, -4))
+	_collider(root, Vector3(0.3, 3.05, 8.3), Vector3(-4, 1.525, 0))
+	_collider(root, Vector3(0.3, 3.05, 8.3), Vector3(4, 1.525, 0))
+	_collider(root, Vector3(8.3, 1.5, 0.3), Vector3(0, 0.75, 4))
+	_home_back_wall(root)
+	_home_side_wall(root, "left")
+	_home_side_wall(root, "right")
+	_home_front_wall(root)
+	for sx in [-1.0, 1.0]:                                                 # 四角的大木柱（前两角也是通高，和概念图一样）
+		for sz in [-1.0, 1.0]:
+			_part(root, Vector3(0.37, 3.05, 0.37), Vector3(sx * 3.965, 1.525, sz * 3.965), BEAM)
+	_rug(root, Vector3(-2.05, 0, -2.55))
+
+
+## 后墙：两侧泥墙、正中木格棂窗（窗外是雾景），窗下木护墙板。
+static func _home_back_wall(root: Node3D) -> void:
+	var wx := HOME_WIN_HALF
+	var y0 := HOME_WIN_Y.x
+	var y1 := HOME_WIN_Y.y
+	var hw := HOME_WALL_H
+	_plaster(root, Vector3(3.85 - wx, hw, 0.3), Vector3(-(3.85 + wx) / 2, hw / 2, -4))
+	_plaster(root, Vector3(3.85 - wx, hw, 0.3), Vector3((3.85 + wx) / 2, hw / 2, -4))
+	_plaster(root, Vector3(wx * 2, hw - y1, 0.3), Vector3(0, (hw + y1) / 2, -4))
+	_part(root, Vector3(wx * 2, y0, 0.3), Vector3(0, y0 / 2, -4), WOOD_DARK)          # 窗下墙芯
+	_wall_wood(root, "back", -3.85, 3.85, 0, 0.14, 0.03)                               # 踢脚
+	_wall_wood(root, "back", -3.85, 3.85, y1, y1 + 0.14, 0.04)                         # 腰梁
+	_wall_wood(root, "back", -wx - 0.16, -wx, 0, hw, 0.05)                             # 窗两侧立柱
+	_wall_wood(root, "back", wx, wx + 0.16, 0, hw, 0.05)
+	for x in [-2.45, 2.45]:                                                            # 上段短柱
+		_wall_wood(root, "back", x - 0.04, x + 0.04, y1 + 0.14, hw, 0.03)
+	_part(root, Vector3(8.3, 0.25, 0.37), Vector3(0, hw + 0.125, -3.965), BEAM)        # 顶梁
+	var tones := [WOOD, WOOD.darkened(0.08), WOOD.lightened(0.06)]
+	for i in 10:                                                                       # 窗下护墙板，一块块竖板
+		var a := -wx + i * wx / 5.0
+		_wall_wood(root, "back", a + 0.004, a + wx / 5.0 - 0.004, 0.14, y0 - 0.06, 0.015, tones[i % 3])
+	_wall_wood(root, "back", -wx - 0.16, wx + 0.16, y0 - 0.06, y0, 0.07)               # 窗台
+	var ym := (y0 + y1) / 2
+	_part(root, Vector3(0.06, y1 - y0, 0.32), Vector3(-wx + 0.03, ym, -4), WOOD_DARK)  # 窗框（包住窗洞四边）
+	_part(root, Vector3(0.06, y1 - y0, 0.32), Vector3(wx - 0.03, ym, -4), WOOD_DARK)
+	_part(root, Vector3(wx * 2, 0.06, 0.32), Vector3(0, y1 - 0.03, -4), WOOD_DARK)
+	_part(root, Vector3(wx * 2, 0.06, 0.32), Vector3(0, y0 + 0.03, -4), WOOD_DARK)
+	_part(root, Vector3(0.05, y1 - y0, 0.05), Vector3(0, ym, -3.88), WOOD_DARK)        # 中间分隔
+	_lattice(root, -wx + 0.06, -0.025, y0 + 0.06, y1 - 0.06, -3.9)
+	_lattice(root, 0.025, wx - 0.06, y0 + 0.06, y1 - 0.06, -3.9)
+	var view := MeshInstance3D.new()                                                   # 窗外雾景
+	var qm := QuadMesh.new()
+	qm.size = Vector2(wx * 2, y1 - y0)
+	qm.material = _shader_mat(WINDOW_VIEW_SHADER)
+	view.mesh = qm
+	view.position = Vector3(0, ym, -4.12)
+	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(view)
+
+
+## 一扇窗的木格棂：内框、四边连到外框的短档、四角小方格（概念图格棂的简化）。
+static func _lattice(root: Node3D, x0: float, x1: float, y0: float, y1: float, z: float) -> void:
+	var c := Vector2((x0 + x1) / 2, (y0 + y1) / 2)
+	var o := Vector2((x1 - x0) / 2, (y1 - y0) / 2)     # 外框半宽、半高
+	var i := o * Vector2(0.52, 0.58)                   # 内框
+	for s in [-1.0, 1.0]:
+		_lbar(root, c + Vector2(-i.x, s * i.y), c + Vector2(i.x, s * i.y), z)      # 内框上下边
+		_lbar(root, c + Vector2(s * i.x, -i.y), c + Vector2(s * i.x, i.y), z)      # 内框左右边
+		_lbar(root, c + Vector2(s * i.x, 0), c + Vector2(s * o.x, 0), z)           # 连到外框的短档
+		_lbar(root, c + Vector2(0, s * i.y), c + Vector2(0, s * o.y), z)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var q := c + Vector2(sx * (i.x + o.x) / 2, sy * (i.y + o.y) / 2)
+			var r := Vector2(minf(o.x - i.x, o.y - i.y) * 0.32, minf(o.x - i.x, o.y - i.y) * 0.32)
+			for t in [-1.0, 1.0]:
+				_lbar(root, q + Vector2(-r.x, t * r.y), q + Vector2(r.x, t * r.y), z)
+				_lbar(root, q + Vector2(t * r.x, -r.y), q + Vector2(t * r.x, r.y), z)
+
+
+static func _lbar(root: Node3D, a: Vector2, b: Vector2, z: float) -> void:
+	var size := Vector3(absf(b.x - a.x) + 0.024, absf(b.y - a.y) + 0.024, 0.03)
+	_part(root, size, Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, z), WOOD_DARK)
+
+
+## 侧墙（通高到前角）：泥墙 + 踢脚、腰梁、中间立柱、上段短柱、顶梁。side：left / right。
+static func _home_side_wall(root: Node3D, side: String) -> void:
+	var sx := -1.0 if side == "left" else 1.0
+	var hw := HOME_WALL_H
+	var y1 := HOME_WIN_Y.y
+	_plaster(root, Vector3(0.3, hw, 7.7), Vector3(sx * 4, hw / 2, 0))
+	_wall_wood(root, side, -3.85, 3.85, 0, 0.14, 0.03)
+	_wall_wood(root, side, -3.85, 3.85, y1, y1 + 0.14, 0.04)
+	_wall_wood(root, side, -0.48, -0.32, 0, hw, 0.05)
+	for z in [-2.2, 1.7]:
+		_wall_wood(root, side, z - 0.04, z + 0.04, y1 + 0.14, hw, 0.03)
+	_part(root, Vector3(0.37, 0.25, 8.3), Vector3(sx * 3.965, hw + 0.125, 0), BEAM)
+
+
+## 前矮墙：两段灰白泥墙，中间是门缺口（地上一道门槛，两边木柱收口）。
+static func _home_front_wall(root: Node3D) -> void:
+	var fh := HOME_FRONT_H
+	var g := HOME_DOOR_HALF
+	var a := g + 0.16
+	var b := 3.78
+	var span := b - a
+	for s in [-1.0, 1.0]:
+		var mid: float = s * (a + b) / 2
+		_plaster(root, Vector3(span, fh - 0.12, 0.3), Vector3(mid, 0.12 + (fh - 0.12) / 2, 4), PLASTER_LOW)
+		_part(root, Vector3(span, 0.12, 0.34), Vector3(mid, 0.06, 4), BEAM)                      # 墙脚木条
+		_part(root, Vector3(span, 0.03, 0.32), Vector3(mid, fh + 0.015, 4), PLASTER_LOW.lightened(0.04))  # 墙顶
+		_part(root, Vector3(0.16, fh + 0.1, 0.36), Vector3(s * (g + 0.08), (fh + 0.1) / 2, 4), BEAM)        # 门边木柱
+	_part(root, Vector3(g * 2, 0.035, 0.32), Vector3(0, 0.0175, 4), WOOD)                         # 门槛
+
+
+## 床前地毯：米色地心、青色宽边、细边线和四角小花纹，前后两头有流苏。center：地毯中心（地面）。
+static func _rug(root: Node3D, center: Vector3) -> void:
+	var w := 1.15
+	var d := 1.5
+	var c := center
+	_part(root, Vector3(w, 0.01, d), c + Vector3(0, 0.005, 0), TEAL)                           # 青色宽边
+	_part(root, Vector3(w - 0.22, 0.013, d - 0.22), c + Vector3(0, 0.0065, 0), CREAM)          # 米色地心
+	var lw := 0.018
+	var ix := (w - 0.22) / 2 - 0.06
+	var iz := (d - 0.22) / 2 - 0.06
+	for s in [-1.0, 1.0]:                                                                       # 地心里的细边线
+		_part(root, Vector3(ix * 2 + lw, 0.015, lw), c + Vector3(0, 0.0075, s * iz), TEAL)
+		_part(root, Vector3(lw, 0.015, iz * 2 + lw), c + Vector3(s * ix, 0.0075, 0), TEAL)
+	for sx in [-1.0, 1.0]:                                                                      # 四角小花纹
+		for sz in [-1.0, 1.0]:
+			var k: Vector3 = c + Vector3(sx * (ix - 0.07), 0.0078, sz * (iz - 0.07))
+			_part(root, Vector3(0.07, 0.0156, lw), k, TEAL)
+			_part(root, Vector3(lw, 0.0156, 0.07), k, TEAL)
+	for sz in [-1.0, 1.0]:                                                                      # 流苏
+		for j in 15:
+			var x := -w / 2 + 0.05 + j * (w - 0.1) / 14.0
+			_part(root, Vector3(0.03, 0.006, 0.07), c + Vector3(x, 0.003, sz * (d / 2 + 0.03)), CREAM.darkened(0.08))
+
+
+## 家具落位：地面中心坐标、朝向（度）。尺寸和 GLB 登记在 data/props.json，规范见 docs/production/HOME_SCENE_SPEC.md。
+static func _home_furniture(root: Node3D) -> void:
+	_prop(root, "home_bed", Vector3(-3.23, 0, -2.84), 0)                    # 左后角，床头靠后墙
+	_prop(root, "home_nightstand", Vector3(-2.35, 0, -3.58), 0)             # 床右边，靠后墙
+	_prop(root, "home_alarm_clock", Vector3(-2.35, PropData.size("home_nightstand").y, -3.6), 15, false)
+	_prop(root, "home_floor_lantern", Vector3(1.3, 0, -3.55), 0)            # 窗右边
+	_prop(root, "home_desk", Vector3(2.85, 0, -3.48), 0)                    # 后墙右段
+	_prop(root, "home_desk_lamp", Vector3(3.33, HOME_DESK_TOP, -3.6), 0, false)
+	_prop(root, "home_stool", Vector3(2.6, 0, -2.8), 0)                     # 书桌前
+	_prop(root, "home_clothes_rack", Vector3(-3.57, 0, -1.2), 90)           # 左墙，床尾旁
+	_prop(root, "home_cabinet", Vector3(-3.57, 0, 3.35), 90)                # 左前角，柜门朝屋里
+	# 灯：两盏灯笼的暖光、窗口一点冷光，再加一盏很弱的顶光，中间留白处不至于太黑
+	var lantern := Vector3(1.3, 1.23, -3.55)
+	var lamp := Vector3(3.33, HOME_DESK_TOP + 0.23, -3.6)
+	_light(root, lantern, Color(1.0, 0.72, 0.42), 5.0, 1.5)
+	_glow(root, lantern, 0.42, Color(1.0, 0.7, 0.4, 0.35))
+	_light(root, lamp, Color(1.0, 0.75, 0.45), 3.0, 0.9)
+	_glow(root, lamp, 0.22, Color(1.0, 0.72, 0.42, 0.3))
+	_light(root, Vector3(0, 1.6, -3.3), Color(0.55, 0.75, 0.95), 3.5, 0.6)
+	_light(root, Vector3(0, 2.7, 0.5), Color(1.0, 0.86, 0.68), 9.0, 0.6)
+
+
+## 一件家具：在 pos 放一个以 id 命名的节点（朝向 yaw 度），里面是登记的 GLB 或占位几何体。
+## on_floor：放在地上的家具挡人、有假阴影；放在别的家具上的小东西（闹钟、台灯）都不需要。
+static func _prop(root: Node3D, id: String, pos: Vector3, yaw: float, on_floor := true) -> Node3D:
+	var holder := Node3D.new()
+	holder.name = id
+	holder.position = pos
+	holder.rotation_degrees.y = yaw
+	root.add_child(holder)
+	var size := PropData.size(id)
+	var model := PropData.instantiate(id)
+	if model:
+		holder.add_child(model)
+	else:
+		_prop_placeholder(holder, id, size)
+	if on_floor:
+		_collider(holder, size, Vector3(0, size.y / 2, 0))
+		_blob_shadow(holder, size.x + 0.3, size.z + 0.3)
+	return holder
+
+
+static func _prop_placeholder(r: Node3D, id: String, s: Vector3) -> void:
+	match id:
+		"home_bed": _ph_bed(r, s)
+		"home_nightstand": _ph_nightstand(r, s)
+		"home_alarm_clock": _ph_clock(r, s)
+		"home_desk": _ph_desk(r, s)
+		"home_desk_lamp": _ph_desk_lamp(r, s)
+		"home_stool": _ph_stool(r, s)
+		"home_floor_lantern": _ph_floor_lantern(r, s)
+		"home_cabinet": _ph_cabinet(r, s)
+		"home_clothes_rack": _ph_clothes_rack(r, s)
+		_: _part(r, s, Vector3(0, s.y / 2, 0), WOOD)
+
+
+## 传送点的标记：门缺口里地上一道淡淡的青色微光，往门口（+Z）多铺一点（main.gd 创建，标题画面隐藏）。
+static func door_marker(root: Node3D, pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(1.2, 0.02, 0.8)
+	mesh.material = _mat(Color(0.4, 0.9, 1.0, 0.35), true)
+	mi.mesh = mesh
+	mi.position = pos + Vector3(0, 0.012, 0.15)
+	root.add_child(mi)
+	return mi
+
+
+# ---- 家具占位几何体：原点在底面中心，正面朝 +Z，按登记尺寸 s = (宽, 高, 深) 搭 ----
+
+## 床：四角立柱，床头、床尾两块带竖档的围板（床头高），木床架，米色褥子、青色被子（上端翻出一截被里）、枕头。
+static func _ph_bed(r: Node3D, s: Vector3) -> void:
+	var w := s.x
+	var d := s.z
+	var hh := s.y
+	var fh := s.y * 0.7
+	var zh := -d / 2 + 0.045
+	var zf := d / 2 - 0.045
+	for sx in [-1.0, 1.0]:
+		var x: float = sx * (w / 2 - 0.045)
+		_part(r, Vector3(0.09, hh, 0.09), Vector3(x, hh / 2, zh), WOOD_DARK)
+		_part(r, Vector3(0.09, fh, 0.09), Vector3(x, fh / 2, zf), WOOD_DARK)
+		_part(r, Vector3(0.06, 0.13, d - 0.18), Vector3(sx * (w / 2 - 0.04), 0.25, 0), WOOD)        # 两侧床框
+	_part(r, Vector3(w - 0.12, 0.06, d - 0.12), Vector3(0, 0.28, 0), WOOD_DARK)                   # 床板
+	_part(r, Vector3(w - 0.14, 0.12, d - 0.2), Vector3(0, 0.37, 0), CREAM)                        # 褥子
+	var bl := d * 0.6
+	_part(r, Vector3(w - 0.1, 0.05, bl), Vector3(0, 0.45, d / 2 - 0.1 - bl / 2), TEAL)            # 被子
+	_part(r, Vector3(w - 0.09, 0.06, 0.16), Vector3(0, 0.455, d / 2 - 0.16 - bl), CREAM.lightened(0.04))  # 翻出的被里
+	_part(r, Vector3(w * 0.56, 0.1, 0.3), Vector3(0, 0.48, -d / 2 + 0.3), TEAL.lightened(0.15))   # 枕头
+	_part(r, Vector3(w * 0.2, 0.104, 0.304), Vector3(0, 0.48, -d / 2 + 0.3), CREAM)
+	_bed_board(r, w, zh, 0.3, hh)
+	_bed_board(r, w, zf, 0.3, fh)
+
+
+## 床头 / 床尾围板：上横梁（两头略出头）、上下横档、中间一块木板、两边各两根竖档。
+static func _bed_board(r: Node3D, w: float, z: float, y0: float, y1: float) -> void:
+	var iw := w - 0.09
+	_part(r, Vector3(w + 0.06, 0.06, 0.08), Vector3(0, y1 - 0.03, z), WOOD)
+	_part(r, Vector3(iw, 0.05, 0.05), Vector3(0, y0, z), WOOD)
+	_part(r, Vector3(iw, 0.04, 0.04), Vector3(0, y1 - 0.12, z), WOOD)
+	var mh := y1 - 0.12 - y0
+	_part(r, Vector3(w * 0.28, mh, 0.03), Vector3(0, y0 + mh / 2, z), WOOD_LIGHT)
+	for sx in [-1.0, 1.0]:
+		for k in 2:
+			var x: float = sx * (w * 0.14 + (iw / 2 - w * 0.14) * (k + 1) / 3.0)
+			_part(r, Vector3(0.03, mh, 0.03), Vector3(x, y0 + mh / 2, z), WOOD)
+
+
+## 床头柜：柜面、四条腿、一个抽屉（铜钮）、下面一层隔板。
+static func _ph_nightstand(r: Node3D, s: Vector3) -> void:
+	var w := s.x
+	var d := s.z
+	var h := s.y
+	_part(r, Vector3(w, 0.04, d), Vector3(0, h - 0.02, 0), WOOD)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_part(r, Vector3(0.045, h - 0.04, 0.045), Vector3(sx * (w / 2 - 0.045), (h - 0.04) / 2, sz * (d / 2 - 0.045)), WOOD_DARK)
+	_part(r, Vector3(w - 0.1, 0.12, d - 0.1), Vector3(0, h - 0.1, 0), WOOD)
+	_part(r, Vector3(w - 0.16, 0.085, 0.012), Vector3(0, h - 0.1, d / 2 - 0.044), WOOD_LIGHT)
+	_part(r, Vector3(0.03, 0.03, 0.03), Vector3(0, h - 0.1, d / 2 - 0.03), BRASS)
+	_part(r, Vector3(w - 0.1, 0.025, d - 0.1), Vector3(0, 0.12, 0), WOOD)
+
+
+## 旧式双铃闹钟：圆钟身（钟面朝 +Z）、白钟面和指针、顶上两个铃、提手、小脚。
+static func _ph_clock(r: Node3D, s: Vector3) -> void:
+	var k := s.y / 0.2
+	var ink := Color(0.15, 0.12, 0.1)
+	var body := _cyl(r, 0.065 * k, 0.05 * k, Vector3(0, 0.09 * k, 0), BRASS, false)
+	body.rotation.x = PI / 2
+	var face := _cyl(r, 0.055 * k, 0.004, Vector3(0, 0.09 * k, 0.026 * k), Color(0.95, 0.92, 0.84), false)
+	face.rotation.x = PI / 2
+	_part(r, Vector3(0.006, 0.04, 0.003) * k, Vector3(0, 0.105 * k, 0.03 * k), ink)               # 指针
+	_part(r, Vector3(0.03, 0.005, 0.003) * k, Vector3(0.012 * k, 0.09 * k, 0.03 * k), ink)
+	_part(r, Vector3(0.05, 0.012, 0.012) * k, Vector3(0, 0.19 * k, -0.005 * k), BRASS)            # 提手
+	for sx in [-1.0, 1.0]:
+		var bell := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.028 * k
+		sm.height = 0.056 * k
+		sm.material = _mat(BRASS.lightened(0.1))
+		bell.mesh = sm
+		bell.position = Vector3(sx * 0.045 * k, 0.155 * k, -0.005 * k)
+		r.add_child(bell)
+		_part(r, Vector3(0.012, 0.03, 0.012) * k, Vector3(sx * 0.04 * k, 0.012 * k, 0.012 * k), BRASS)  # 脚
+
+
+## 书桌（含卷宗）：桌面、两个抽屉、四条腿和侧面横档；桌上两卷卷轴、一份摊开的卷宗、笔架上一支毛笔、砚台。
+static func _ph_desk(r: Node3D, s: Vector3) -> void:
+	var w := s.x
+	var d := s.z
+	var t := HOME_DESK_TOP
+	_part(r, Vector3(w, 0.05, d), Vector3(0, t - 0.025, 0), WOOD)
+	_part(r, Vector3(w - 0.12, 0.09, d - 0.1), Vector3(0, t - 0.095, 0), WOOD_DARK)
+	for sx in [-1.0, 1.0]:
+		_part(r, Vector3(0.38, 0.065, 0.012), Vector3(sx * 0.36, t - 0.095, d / 2 - 0.044), WOOD_LIGHT)   # 抽屉面
+		_part(r, Vector3(0.05, 0.022, 0.02), Vector3(sx * 0.36, t - 0.095, d / 2 - 0.032), BRASS)
+		for sz in [-1.0, 1.0]:
+			_part(r, Vector3(0.06, t - 0.05, 0.06), Vector3(sx * (w / 2 - 0.07), (t - 0.05) / 2, sz * (d / 2 - 0.06)), WOOD_DARK)
+		_part(r, Vector3(0.04, 0.04, d - 0.18), Vector3(sx * (w / 2 - 0.07), 0.12, 0), WOOD_DARK)        # 侧面横档
+	var red := Color(0.62, 0.2, 0.15)
+	for k in 2:                                                                                       # 两卷卷轴（红绳）
+		var p := Vector3(-0.5 + k * 0.04, t + 0.035, -0.12 + k * 0.075)
+		for part in [_cyl(r, 0.035, 0.3, p, CREAM, false), _cyl(r, 0.037, 0.016, p, red, false)]:
+			part.rotation = Vector3(0, 0.35, PI / 2)
+	_part(r, Vector3(0.34, 0.004, 0.22), Vector3(-0.05, t + 0.002, 0.04), CREAM.lightened(0.06))      # 摊开的卷宗
+	for sx in [-1.0, 1.0]:
+		var roller := _cyl(r, 0.014, 0.24, Vector3(-0.05 + sx * 0.18, t + 0.014, 0.04), WOOD_DARK, false)
+		roller.rotation.x = PI / 2
+	for j in 6:                                                                                        # 竖排字行
+		_part(r, Vector3(0.008, 0.002, 0.16), Vector3(-0.17 + j * 0.045, t + 0.005, 0.04), Color(0.25, 0.22, 0.2))
+	_cyl(r, 0.035, 0.03, Vector3(0.28, t + 0.015, -0.14), Color(0.2, 0.2, 0.22), false)                # 笔架
+	_cyl(r, 0.007, 0.2, Vector3(0.28, t + 0.13, -0.14), WOOD_DARK, false)                             # 毛笔
+	var tip := _cyl(r, 0.012, 0.045, Vector3(0.28, t + 0.2525, -0.14), Color(0.08, 0.08, 0.08), false)
+	(tip.mesh as CylinderMesh).top_radius = 0.0
+	_part(r, Vector3(0.11, 0.02, 0.07), Vector3(0.42, t + 0.01, 0.06), Color(0.2, 0.2, 0.22))          # 砚台
+
+
+## 台灯：小木座、短柱、圆筒纸灯罩（自发光）、上下木圈。
+static func _ph_desk_lamp(r: Node3D, s: Vector3) -> void:
+	var k := s.y / 0.36
+	_cyl(r, 0.07 * k, 0.03 * k, Vector3(0, 0.015 * k, 0), WOOD_DARK, false)
+	_cyl(r, 0.014 * k, 0.1 * k, Vector3(0, 0.08 * k, 0), WOOD_DARK, false)
+	_cyl(r, 0.075 * k, 0.19 * k, Vector3(0, 0.23 * k, 0), LANTERN_PAPER, false, true)
+	for y in [0.135, 0.325]:
+		_cyl(r, 0.08 * k, 0.014 * k, Vector3(0, y * k, 0), WOOD_DARK, false)
+	_cyl(r, 0.02 * k, 0.025 * k, Vector3(0, 0.345 * k, 0), WOOD_DARK, false)
+
+
+## 圆凳：圆凳面、凳面下一圈、四条腿、四道横档。
+static func _ph_stool(r: Node3D, s: Vector3) -> void:
+	var rad := s.x / 2
+	var h := s.y
+	_cyl(r, rad, 0.05, Vector3(0, h - 0.025, 0), WOOD, false)
+	_cyl(r, rad * 0.9, 0.04, Vector3(0, h - 0.07, 0), WOOD_DARK, false)
+	var q := rad * 0.45
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_part(r, Vector3(0.04, h - 0.05, 0.04), Vector3(sx * q, (h - 0.05) / 2, sz * q), WOOD_DARK)
+		_part(r, Vector3(q * 2, 0.025, 0.025), Vector3(0, 0.14, sx * q), WOOD_DARK)
+		_part(r, Vector3(0.025, 0.025, q * 2), Vector3(sx * q, 0.17, 0), WOOD_DARK)
+
+
+## 落地灯笼：十字木脚座、立柱、八角纸灯笼（自发光）带上下木圈和竖骨。
+static func _ph_floor_lantern(r: Node3D, s: Vector3) -> void:
+	var k := s.y / 1.45
+	_part(r, Vector3(s.x, 0.05, 0.07), Vector3(0, 0.025, 0), WOOD_DARK)
+	_part(r, Vector3(0.07, 0.05, s.z), Vector3(0, 0.025, 0), WOOD_DARK)
+	_part(r, Vector3(0.11, 0.12, 0.11), Vector3(0, 0.11, 0), WOOD_DARK)
+	_part(r, Vector3(0.045, 0.87 * k, 0.045), Vector3(0, 0.17 + 0.435 * k, 0), WOOD)
+	var cy := 1.23 * k
+	var shade := _cyl(r, 0.15, 0.36 * k, Vector3(0, cy, 0), LANTERN_PAPER, false, true)
+	(shade.mesh as CylinderMesh).radial_segments = 8
+	for y in [cy - 0.19 * k, cy + 0.19 * k]:
+		var ring := _cyl(r, 0.165, 0.035, Vector3(0, y, 0), WOOD_DARK, false)
+		(ring.mesh as CylinderMesh).radial_segments = 8
+	for i in 8:
+		var a := TAU * i / 8.0
+		_part(r, Vector3(0.016, 0.36 * k, 0.016), Vector3(cos(a) * 0.152, cy, sin(a) * 0.152), WOOD_DARK)
+
+
+## 矮柜：底座、柜身、柜面、两扇柜门（门芯板、铜钮）。
+static func _ph_cabinet(r: Node3D, s: Vector3) -> void:
+	var w := s.x
+	var d := s.z
+	var h := s.y
+	var cy := 0.06 + (h - 0.1) / 2
+	_part(r, Vector3(w - 0.04, 0.06, d - 0.04), Vector3(0, 0.03, 0), WOOD_DARK)
+	_part(r, Vector3(w - 0.04, h - 0.1, d - 0.04), Vector3(0, cy, 0), WOOD)
+	_part(r, Vector3(w, 0.04, d), Vector3(0, h - 0.02, 0), WOOD_DARK)
+	var front := d / 2 - 0.02
+	for sx in [-1.0, 1.0]:
+		var x: float = sx * (w / 4 - 0.01)
+		_part(r, Vector3(w / 2 - 0.06, h - 0.2, 0.015), Vector3(x, cy, front + 0.007), WOOD_LIGHT)
+		_part(r, Vector3(w / 2 - 0.16, h - 0.32, 0.008), Vector3(x, cy, front + 0.018), WOOD)
+		_part(r, Vector3(0.022, 0.05, 0.022), Vector3(sx * 0.035, cy, front + 0.022), BRASS)
+
+
+## 衣架（含衣服）：两根立柱立在木墩上，顶杆两头上翘，中间、下面各一道横档；顶杆上搭一件青色外衣（红边）。
+static func _ph_clothes_rack(r: Node3D, s: Vector3) -> void:
+	var w := s.x
+	var h := s.y
+	var px := w / 2 - 0.14
+	for sx in [-1.0, 1.0]:
+		_part(r, Vector3(0.08, 0.07, s.z), Vector3(sx * px, 0.035, 0), WOOD_DARK)               # 木墩
+		_part(r, Vector3(0.05, h - 0.1, 0.05), Vector3(sx * px, 0.03 + (h - 0.1) / 2, 0), WOOD)
+		_part(r, Vector3(0.05, 0.07, 0.05), Vector3(sx * (w / 2 - 0.025), h - 0.035, 0), WOOD)   # 顶杆两头上翘
+	_part(r, Vector3(w, 0.05, 0.05), Vector3(0, h - 0.085, 0), WOOD)
+	_part(r, Vector3(px * 2, 0.035, 0.035), Vector3(0, 0.62, 0), WOOD)
+	_part(r, Vector3(px * 2, 0.035, 0.035), Vector3(0, 0.2, 0), WOOD)
+	var trim := Color(0.7, 0.3, 0.24)
+	var top := h - 0.055
+	_part(r, Vector3(0.36, 0.66, 0.11), Vector3(0.1, top - 0.33, 0), TEAL.darkened(0.08))         # 搭着的外衣
+	_part(r, Vector3(0.362, 0.05, 0.114), Vector3(0.1, top - 0.635, 0), trim)                     # 下摆红边
+	_part(r, Vector3(0.04, 0.66, 0.114), Vector3(0.26, top - 0.33, 0), trim)                      # 衣襟红边

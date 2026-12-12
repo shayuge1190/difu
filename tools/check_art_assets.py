@@ -22,8 +22,10 @@ MAX_TEXTURE = 2048
 DIR_RE = re.compile(r"^[a-z0-9_]+$")
 # Chapter assets: [NG2_]CH01_<TYPE>_..._vNN[_candNN].<ext>
 # Character assets (portraits, models, design sheets): CHAR_<ID>_<KIND>_..._vNN[_candNN].<ext>
+# Scene props (furniture GLB, static, no rig): PROP_<LOCATION>_<ITEM>_vNN[_candNN].glb
 # 设定多视图等参考图可以保留作者提供的 WebP 原图
-ASSET_RE = re.compile(r"^((NG2_)?CH01|CHAR)_[A-Z0-9_]+_v\d{2}(_cand\d{2})?\.(png|glb|webp)$")
+ASSET_RE = re.compile(r"^((NG2_)?CH01|CHAR|PROP)_[A-Z0-9_]+_v\d{2}(_cand\d{2})?\.(png|glb|webp)$")
+PROP_MAX_TRIS = 10000   # 家具是静态小件，见 docs/production/HOME_SCENE_SPEC.md
 IGNORED_NAMES = {".gdignore", ".gitkeep"}
 IDLE_KEYS = ("idle", "stand", "breath", "wait")
 WALK_KEYS = ("walk", "jog", "run", "move")
@@ -150,13 +152,20 @@ def main() -> int:
             # source/ 存放建模工具的原始导出（高面数、未绑骨），只用来重新绑骨，不进游戏，不按游戏规格检查
             if "source" in rel.parts:
                 continue
-            if info["tris"] > MODEL_MAX_TRIS:
-                warnings.append(f"三角面 {info['tris']} 超过 {MODEL_MAX_TRIS}: {rel}")
+            is_prop = p.name.startswith("PROP_")
+            max_tris = PROP_MAX_TRIS if is_prop else MODEL_MAX_TRIS
+            if info["tris"] > max_tris:
+                warnings.append(f"三角面 {info['tris']} 超过 {max_tris}: {rel}")
             if size > MODEL_WARN_BYTES:
                 warnings.append(f"模型超过 30 MiB: {rel}")
             for s in info["images"]:
                 if s and max(s) > MAX_TEXTURE:
                     warnings.append(f"贴图 {s[0]}x{s[1]} 超过 {MAX_TEXTURE}: {rel}")
+            # 家具是静态模型，不需要骨骼和动画
+            if is_prop:
+                if info["skins"] or info["anims"]:
+                    warnings.append(f"家具模型带了骨骼或动画（静态家具不需要，可以去掉）: {rel}")
+                continue
             names = [a.lower() for a in info["anims"]]
             if not any(k in n for n in names for k in IDLE_KEYS):
                 warnings.append(f"没有找到待机动画（名称含 idle/stand 等）: {rel}")

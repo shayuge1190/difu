@@ -1,0 +1,14 @@
+{
+  "_note": "场景家具 3D 模型登记表。规范见 docs/production/HOME_SCENE_SPEC.md。path 为空 = 使用基础几何体占位。w / d / h：模型要放进的外形尺寸（米；家具正面朝 +Z 时的宽 X、深 Z、高 Y），模型等比缩放到正好放进这个尺寸，底面中心对准落位点。yaw_offset：把模型正面转到 +Z 需要的角度（glTF 模型一般正面朝 +Z，填 0）。落位坐标和朝向在 scripts/world/location_builder.gd。只登记作者验收过的 art/models/props/<地点>/approved/ 文件。",
+  "props": {
+    "home_bed": {"name": "床", "path": "", "w": 1.10, "d": 1.90, "h": 0.90, "yaw_offset": 0},
+    "home_nightstand": {"name": "床头柜", "path": "", "w": 0.50, "d": 0.42, "h": 0.52, "yaw_offset": 0},
+    "home_alarm_clock": {"name": "闹钟", "path": "", "w": 0.18, "d": 0.10, "h": 0.20, "yaw_offset": 0},
+    "home_desk": {"name": "书桌（含卷宗）", "path": "", "w": 1.40, "d": 0.62, "h": 1.00, "yaw_offset": 0},
+    "home_desk_lamp": {"name": "台灯", "path": "", "w": 0.18, "d": 0.18, "h": 0.36, "yaw_offset": 0},
+    "home_stool": {"name": "圆凳", "path": "", "w": 0.36, "d": 0.36, "h": 0.40, "yaw_offset": 0},
+    "home_floor_lantern": {"name": "落地灯笼", "path": "", "w": 0.40, "d": 0.40, "h": 1.45, "yaw_offset": 0},
+    "home_cabinet": {"name": "矮柜", "path": "", "w": 0.85, "d": 0.45, "h": 0.70, "yaw_offset": 0},
+    "home_clothes_rack": {"name": "衣架（含衣服）", "path": "", "w": 0.95, "d": 0.40, "h": 1.45, "yaw_offset": 0}
+  }
+}

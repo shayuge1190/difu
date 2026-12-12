@@ -25,7 +25,9 @@
 |---|---|---|
 | 主角设定图 | 已定稿（2026-12-11 换成小拳头版 v02） | `art/chapter_01/characters/protagonist/approved/CHAR_PLAYER_DESIGN_FRONT_v02.jpg`；侧面、背面在同级 `candidate/`（仍是旧版大摊手，只作建模参考） |
 | 主角 3D 模型 | v01 已接入游戏；2026-12-11 源模型换成作者的「微握拳 + 智能重拓扑」版，重新绑骨，待作者本地验收 | `art/models/player/approved/CHAR_PLAYER_MODEL_v01.glb`（Tripo 原始导出在 `source/`） |
-| 主角居所场景（房门、床、桌子、衣柜） | 2026-12-12 布局和占位家具已做（基础几何体拼的），待作者看实机；正式美术未做 | `scripts/world/location_builder.gd`；尺寸和摆放见 `docs/production/HOME_SCENE_SPEC.md` |
+| 主角居所概念图 | 已定稿（2026-12-12） | `art/chapter_01/environments/home/approved/CH01_ENV_HOME_CONCEPT_v01.jpg` |
+| 主角居所场景 | 2026-12-12 按定稿概念图重搭：建筑壳体（木地板、泥墙木梁、格棂窗和窗外雾景、前矮墙门缺口、地毯）已做；九件家具是占位几何体，待作者看实机 | `scripts/world/location_builder.gd`；落位、尺寸、GLB 命名登记见 `docs/production/HOME_SCENE_SPEC.md` |
+| 主角居所家具 GLB（9 件） | 作者在做，做好推到 `art/inbox/主角居所/` | 登记 `data/props.json`（现在 `path` 都是空的） |
 | 主角立绘（普通、惊讶） | 待做 | — |
 | 判官设定图、3D 模型、立绘 | 待做 | — |
 
