@@ -37,6 +37,8 @@ var floating := false
 ## 身体：正式模型的外层节点，或占位胶囊体。头顶文字按 body_height 放置。
 var body: Node3D
 var body_height := 1.4
+## 头顶文字（名字、▼、气泡）以这个高度为准；一般等于身高，坐着的角色（阎罗王）登记 overlay_height 换成坐姿头顶的高度。
+var overlay_height := 0.0
 var is_model := false
 var anim: AnimationPlayer
 var anim_idle := ""
@@ -74,6 +76,8 @@ static func create(id: String) -> ActorPlaceholder:
 	a.add_child(a.body)   # 第 0 个子节点是身体
 	a._body_base_y = a.body.position.y + (0.25 if a.floating else 0.0)
 	a._body_base_yaw = a.body.rotation.y
+	if a.overlay_height <= 0.0:
+		a.overlay_height = a.body_height
 	if a.floating:
 		# 大小幽灵错开节奏与相位，避免两只像同步机器人
 		a._bob_speed = 2.8 if id == "ghost_small" else 2.0
@@ -87,7 +91,7 @@ static func create(id: String) -> ActorPlaceholder:
 	var tag := "" if a.is_model else "〔占位〕"
 	a._label = Label3D.new()
 	a._label.text = a.display_name + tag
-	a._label.position.y = a.body_height + 0.45
+	a._label.position.y = a.overlay_height + 0.45
 	a._label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	a._label.font_size = GHOST_NAME_FONT if ghost else NAME_FONT
 	a._label.pixel_size = 0.006
@@ -97,7 +101,7 @@ static func create(id: String) -> ActorPlaceholder:
 
 	a._marker = Label3D.new()
 	a._marker.text = "▼"
-	a._marker.position.y = a.body_height + (MARKER_HEIGHT if a.show_name else MARKER_HEIGHT_NO_NAME)
+	a._marker.position.y = a.overlay_height + (MARKER_HEIGHT if a.show_name else MARKER_HEIGHT_NO_NAME)
 	a._marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	a._marker.modulate = Color(1, 0.8, 0.3)
 	a._marker.font_size = 64
@@ -159,6 +163,7 @@ func _build_model(spec: Dictionary) -> void:
 	pivot.add_child(fit)
 	body = pivot
 	body_height = h
+	overlay_height = float(spec.get("overlay_height", h))
 	is_model = true
 	var players := model.find_children("*", "AnimationPlayer", true, false)
 	if players.is_empty():
@@ -166,7 +171,11 @@ func _build_model(spec: Dictionary) -> void:
 			push_warning("模型没有动画：%s" % spec.get("path"))
 		return
 	anim = players[0]
-	anim_idle = ModelData.pick_animation(anim, ANIM_IDLE_KEYS)
+	# 登记了 idle_anim（例如阎罗王的 "sit"）就用它当待机动画，找不到再按通用关键字找
+	var idle_key := String(spec.get("idle_anim", ""))
+	anim_idle = ModelData.pick_animation(anim, [idle_key]) if idle_key != "" else ""
+	if anim_idle == "":
+		anim_idle = ModelData.pick_animation(anim, ANIM_IDLE_KEYS)
 	anim_walk = ModelData.pick_animation(anim, ANIM_WALK_KEYS)
 	anim_run = ModelData.pick_animation(anim, ANIM_RUN_KEYS)
 	if anim_walk == "":
@@ -225,7 +234,7 @@ func show_bubble(text: String) -> void:
 		_bubble.modulate = Color(0.15, 0.15, 0.2)
 		_bubble.outline_modulate = Color(1, 1, 1)
 		_bubble.no_depth_test = true
-		_bubble.position.y = body_height + BUBBLE_HEIGHT
+		_bubble.position.y = overlay_height + BUBBLE_HEIGHT
 		overlay.add_child(_bubble)
 	_bubble.offset = Vector2(bubble_side * BUBBLE_SIDE_OFFSET / _bubble.pixel_size, 0)
 	var was_on := _bubble_on

@@ -1,5 +1,5 @@
 {
-  "_note": "场景家具 3D 模型登记表。规范见 docs/production/HOME_SCENE_SPEC.md。path 为空 = 使用基础几何体占位。w / d / h：模型要放进的外形尺寸（米；家具正面朝 +Z 时的宽 X、深 Z、高 Y），模型等比缩放到正好放进这个尺寸，底面中心对准落位点。现在登记的尺寸都是按模型实际比例算的，所以就是模型在游戏里的大小。yaw_offset：把模型正面转到 +Z 需要的角度（这批 Tripo 导出正面朝 +X，填 -90）。top：上面放东西的那个面的高度（闹钟、台灯据此落位）。shade：灯罩在模型里的高度范围 [下, 上]（米，从模型底面算），灯光、光晕、灯罩发光都按它。落位坐标和朝向在 scripts/world/location_builder.gd。只登记作者验收过的 art/models/props/<地点>/approved/ 文件。",
+  "_note": "场景家具 3D 模型登记表。规范见 docs/production/HOME_SCENE_SPEC.md（主角居所）、docs/production/YANLUO_HALL_SPEC.md（阎罗殿）。path 为空 = 使用基础几何体占位。w / d / h：模型要放进的外形尺寸（米；家具正面朝 +Z 时的宽 X、深 Z、高 Y），模型等比缩放到正好放进这个尺寸，底面中心对准落位点。现在登记的尺寸都是按模型实际比例算的，所以就是模型在游戏里的大小。yaw_offset：把模型正面转到 +Z 需要的角度（Tripo 导出正面朝 +X，填 -90）。top：上面放东西的那个面的高度（闹钟、台灯据此落位）。shade：灯罩在模型里的高度范围 [下, 上]（米，从模型底面算），灯光、光晕、灯罩发光都按它。sit / smoke：家具自身坐标里的点 [x, y, z]（正面朝 +Z、原点在底面中心）：宝座的 sit 是阎罗王坐下时的站位（脚底高度和前后位置），香炉的 smoke 是香烟起点。lamp_box：家具自身坐标里的长方体 [x0, y0, z0, x1, y1, z1]，案桌自带小案灯的灯罩范围，暖光放在中心，灯罩发光只加在里面。seat：宝座坐垫面高（按模型实测）。落位坐标和朝向在 scripts/world/location_builder.gd。只登记作者验收过的 art/models/props/<地点>/approved/ 文件。",
   "props": {
     "home_bed": {"name": "床", "path": "res://art/models/props/home/approved/PROP_HOME_BED_v01.glb", "w": 1.107, "d": 1.700, "h": 0.791, "yaw_offset": -90},
     "home_nightstand": {"name": "床头柜", "path": "res://art/models/props/home/approved/PROP_HOME_NIGHTSTAND_v01.glb", "w": 0.547, "d": 0.494, "h": 0.520, "yaw_offset": -90, "top": 0.519},
@@ -10,6 +10,11 @@
     "home_floor_lantern": {"name": "落地灯笼", "path": "res://art/models/props/home/approved/PROP_HOME_FLOOR_LANTERN_v01.glb", "w": 0.464, "d": 0.464, "h": 1.400, "yaw_offset": 0, "shade": [0.81, 1.34]},
     "home_cabinet": {"name": "矮柜", "path": "res://art/models/props/home/approved/PROP_HOME_CABINET_v01.glb", "w": 0.735, "d": 0.436, "h": 0.700, "yaw_offset": -90},
     "home_clothes_rack": {"name": "衣架（含衣服）", "path": "res://art/models/props/home/approved/PROP_HOME_CLOTHES_RACK_v01.glb", "w": 1.150, "d": 0.447, "h": 1.350, "yaw_offset": -90},
-    "home_tea_table": {"name": "矮茶几（含茶具、两个蒲团）", "path": "res://art/models/props/home/approved/PROP_HOME_TEA_TABLE_v01.glb", "w": 1.450, "d": 0.641, "h": 0.523, "yaw_offset": -90, "top": 0.305}
+    "home_tea_table": {"name": "矮茶几（含茶具、两个蒲团）", "path": "res://art/models/props/home/approved/PROP_HOME_TEA_TABLE_v01.glb", "w": 1.450, "d": 0.641, "h": 0.523, "yaw_offset": -90, "top": 0.305},
+    "yanluo_throne": {"name": "阎罗王宝座", "path": "res://art/models/props/yanluo_hall/approved/PROP_YANLUO_THRONE_v01.glb", "w": 1.927, "d": 1.278, "h": 2.200, "yaw_offset": -90, "seat": 0.79, "sit": [0, 0.775, -0.16]},
+    "yanluo_screen": {"name": "玄黑鎏金五扇大屏风", "path": "res://art/models/props/yanluo_hall/approved/PROP_YANLUO_SCREEN_v01.glb", "w": 3.841, "d": 0.853, "h": 2.700, "yaw_offset": -90},
+    "yanluo_judge_desk": {"name": "判官大案桌（含生死簿、卷轴、笔筒、砚台、纸罩小案灯）", "path": "res://art/models/props/yanluo_hall/approved/PROP_YANLUO_JUDGE_DESK_v01.glb", "w": 2.000, "d": 0.918, "h": 1.225, "yaw_offset": -90, "top": 0.81, "lamp_box": [0.58, 0.99, -0.31, 0.82, 1.17, -0.08]},
+    "yanluo_lantern": {"name": "朱漆落地宫灯（6 处复用）", "path": "res://art/models/props/yanluo_hall/approved/PROP_YANLUO_LANTERN_v01.glb", "w": 0.823, "d": 0.881, "h": 2.200, "yaw_offset": -90, "shade": [1.39, 1.76]},
+    "yanluo_incense": {"name": "青铜三足大香炉（2 处复用）", "path": "res://art/models/props/yanluo_hall/approved/PROP_YANLUO_INCENSE_v01.glb", "w": 0.856, "d": 0.855, "h": 1.100, "yaw_offset": -90, "smoke": [0, 1.07, 0]}
   }
 }

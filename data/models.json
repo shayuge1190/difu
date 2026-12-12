@@ -1,10 +1,10 @@
 {
-  "_note": "3D 角色模型登记表。规范见 docs/production/CHARACTER_MODEL_SPEC.md。path 为空 = 使用占位胶囊体。只登记作者验收过的 art/models/<角色ID>/approved/ 文件。height：游戏内身高（米），模型自动缩放到这个高度。yaw_offset：让模型正面朝向 Godot 前方（-Z）需要旋转的角度，glTF 模型通常面朝 +Z，所以默认 180。",
+  "_note": "3D 角色模型登记表。规范见 docs/production/CHARACTER_MODEL_SPEC.md。path 为空 = 使用占位胶囊体。只登记作者验收过的 art/models/<角色ID>/approved/ 文件。height：游戏内身高（米），模型自动缩放到这个高度。yaw_offset：让模型正面朝向 Godot 前方（-Z）需要旋转的角度，glTF 模型通常面朝 +Z，所以默认 180。idle_anim（可选）：待机时播放的动画名关键字，阎罗王填 sit（坐在宝座上）。overlay_height（可选）：头顶文字按这个高度放，坐着的角色填坐姿头顶高度（阎罗王坐下头顶约 1.52 米）。",
   "models": {
     "player": {"path": "res://art/models/player/approved/CHAR_PLAYER_MODEL_v01.glb", "height": 1.1, "yaw_offset": 90},
     "ghost_big": {"path": "res://art/models/ghost_big/approved/CHAR_GHOST_BIG_MODEL_v01.glb", "height": 0.5, "yaw_offset": 110},
     "ghost_small": {"path": "res://art/models/ghost_small/approved/CHAR_GHOST_SMALL_MODEL_v01.glb", "height": 0.34, "yaw_offset": 90},
     "judge": {"path": "res://art/models/judge/approved/CHAR_JUDGE_MODEL_v01.glb", "height": 1.55, "yaw_offset": 90},
-    "yanluo": {"path": "res://art/models/yanluo/approved/CHAR_YANLUO_MODEL_v01.glb", "height": 1.7, "yaw_offset": 90}
+    "yanluo": {"path": "res://art/models/yanluo/approved/CHAR_YANLUO_MODEL_v01.glb", "height": 1.7, "yaw_offset": 90, "idle_anim": "sit", "overlay_height": 1.55}
   }
 }

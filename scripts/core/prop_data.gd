@@ -32,6 +32,26 @@ static func top(prop_id: String) -> float:
 	return float(spec(prop_id).get("top", size(prop_id).y))
 
 
+## 登记里的三维点（家具自身坐标，正面朝 +Z、原点在底面中心），例如宝座的 sit（阎罗王坐下时的站位）、
+## 案桌的 lamp（暖光位置）、香炉的 smoke（香烟起点）。没登记时返回 fallback。
+static func point(prop_id: String, key: String, fallback := Vector3.ZERO) -> Vector3:
+	var v = spec(prop_id).get(key, [])
+	if v is Array and v.size() == 3:
+		return Vector3(float(v[0]), float(v[1]), float(v[2]))
+	return fallback
+
+
+## 登记里的长方体范围 [x0, y0, z0, x1, y1, z1]（家具自身坐标，同 point），例如案桌自带小案灯的 lamp_box：
+## 暖光放在它的中心，灯罩发光只加在它里面。没登记时返回 fallback。
+static func box(prop_id: String, key: String, fallback := AABB()) -> AABB:
+	var v = spec(prop_id).get(key, [])
+	if v is Array and v.size() == 6:
+		var a := Vector3(float(v[0]), float(v[1]), float(v[2]))
+		var b := Vector3(float(v[3]), float(v[4]), float(v[5]))
+		return AABB(a.min(b), (b - a).abs())
+	return fallback
+
+
 ## 灯罩的高度范围 Vector2(下, 上)，从家具底面算；没有灯罩返回 Vector2.ZERO。
 static func shade(prop_id: String) -> Vector2:
 	var s = spec(prop_id).get("shade", [])
