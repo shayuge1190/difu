@@ -4,6 +4,7 @@
     "player": {"path": "res://art/models/player/approved/CHAR_PLAYER_MODEL_v01.glb", "height": 1.1, "yaw_offset": 90},
     "ghost_big": {"path": "res://art/models/ghost_big/approved/CHAR_GHOST_BIG_MODEL_v01.glb", "height": 0.5, "yaw_offset": 110},
     "ghost_small": {"path": "res://art/models/ghost_small/approved/CHAR_GHOST_SMALL_MODEL_v01.glb", "height": 0.34, "yaw_offset": 90},
-    "judge": {"path": "", "height": 1.55, "yaw_offset": 180}
+    "judge": {"path": "res://art/models/judge/approved/CHAR_JUDGE_MODEL_v01.glb", "height": 1.55, "yaw_offset": 90},
+    "yanluo": {"path": "res://art/models/yanluo/approved/CHAR_YANLUO_MODEL_v01.glb", "height": 1.7, "yaw_offset": 90}
   }
 }
