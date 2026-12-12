@@ -57,8 +57,9 @@ static func build(id: String, root: Node3D) -> Dictionary:
 			info.teleport = Vector3(0, 0, 15.15)            # 前矮墙门缺口里（和主角居所一样，门就是传送点）
 			info["teleport_door"] = true
 			info["door_marker"] = HALL_DOOR_MAT
+			info["cam_clamp"] = [Vector3(0.0, 0.0, -10.8), Vector3(0.0, 0.0, 11.2)]  # 左右居中锁死，门口与高台台阶下止步，不露殿外黑灰虚空
 			info.spots = {
-				"judge": Vector3(1.2, 0, -9.0),
+				"judge": Vector3(1.50, 0, -10.35),
 				"yanluo": yanluo_seat,                       # 坐在宝座上（data/models.json 里 yanluo 播坐姿动画）
 				"guest_0": Vector3(-1.6, 0, -7.2), "guest_1": Vector3(1.8, 0, -7.0),
 				"guest_2": Vector3(-2.8, 0, -6.0), "guest_3": Vector3(2.8, 0, -6.0),
@@ -981,7 +982,7 @@ const CARPET_RED := Color(0.38, 0.06, 0.05)       # 暗朱红地毯
 const DARK_GOLD := Color(0.6, 0.46, 0.2)          # 暗金（地毯边、牌匾字、宝座屏风描金）
 const BLACK_LACQUER := Color(0.06, 0.055, 0.065)  # 玄黑漆（宝座、屏风、牌匾底）
 const BRONZE := Color(0.32, 0.3, 0.2)             # 青铜（香炉）
-const GHOST_CYAN := Color(0.45, 0.85, 0.85)       # 香烟的幽青色
+const INCENSE_SMOKE_WHITE := Color(0.92, 0.93, 0.96) # 香炉袅袅白烟
 const HALL_DOOR_MAT := {"w": 2.0, "d": 0.9, "border": DARK_GOLD, "center": Color(0.09, 0.15, 0.16), "fringe": Color(0.48, 0.37, 0.16)}
 const HALL_PLAQUE_TEX := "res://art/chapter_01/environments/yanluo_hall/textures/CH01_ENV_YANLUO_HALL_PLAQUE_v01.png"
 
@@ -1055,12 +1056,12 @@ void fragment() {
 }
 """
 
-## 香炉上方的幽青色飘烟：一片绕竖轴面向镜头的竖片，烟丝往上飘、越往上越散越淡；叠加混合，很淡。
+## 香炉上方的袅袅白烟：一片绕竖轴面向镜头的竖片，烟丝往上飘、越往上越散越淡；叠加混合，很淡。
 const SMOKE_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
-uniform vec3 tint : source_color = vec3(0.45, 0.85, 0.85);
-uniform float strength = 0.3;
+uniform vec3 tint : source_color = vec3(0.92, 0.93, 0.96);
+uniform float strength = 0.26;
 uniform float seed = 0.0;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -1173,16 +1174,33 @@ static func _hall_dais(root: Node3D) -> void:
 	_stone(root, Vector3(HALL_DAIS_HALF * 2, hd, depth), Vector3(0, hd / 2, cz), dais_col)
 	_stone(root, Vector3(HALL_DAIS_HALF * 2 + 0.1, 0.08, 0.34), Vector3(0, hd + 0.01, HALL_DAIS_FRONT - 0.12), HALL_STONE_LIGHT)   # 台口压边石
 	_collider(root, Vector3(HALL_DAIS_HALF * 2, hd, depth), Vector3(0, hd / 2, cz))
-	for i in 2:                                                                               # 两级踏步（第三级就是台面）
+	for i in 2:                                                                               # 两级踏步视觉（第三级就是台面）
 		var top := hd - 0.3 * (i + 1)
 		var z0 := HALL_DAIS_FRONT + 0.4 * i
 		_stone(root, Vector3(HALL_STEP_HALF * 2, top, 0.4), Vector3(0, top / 2, z0 + 0.2), HALL_STONE_LIGHT)
 		_stone(root, Vector3(HALL_STEP_HALF * 2 + 0.02, 0.03, 0.06), Vector3(0, top - 0.005, z0 + 0.37), HALL_STONE_LIGHT.lightened(0.12))   # 踏步前沿
-		_collider(root, Vector3(HALL_STEP_HALF * 2, top, 0.4), Vector3(0, top / 2, z0 + 0.2))
+	# 石阶物理碰撞改为 40.6° 平滑隐形斜坡（< CharacterBody3D 默认 45° 上限），玩家可直接沿台阶走上高台
+	var ramp_run := 1.05
+	var ramp_len := sqrt(ramp_run * ramp_run + hd * hd)
+	var ramp_angle := atan2(hd, ramp_run)
+	var ramp_body := StaticBody3D.new()
+	var ramp_col := CollisionShape3D.new()
+	var ramp_box := BoxShape3D.new()
+	ramp_box.size = Vector3(HALL_STEP_HALF * 2, 0.16, ramp_len)
+	ramp_col.shape = ramp_box
+	ramp_body.add_child(ramp_col)
+	var normal := Vector3(0, cos(ramp_angle), sin(ramp_angle))
+	ramp_body.position = Vector3(0, hd / 2.0, HALL_DAIS_FRONT + ramp_run / 2.0) - normal * 0.08
+	ramp_body.rotation.x = ramp_angle
+	root.add_child(ramp_body)
 	for s in [-1.0, 1.0]:
 		var z := HALL_DAIS_FRONT - 0.1
+		var side_len := z - (-HALL_IN_Z)
 		_railing(root, Vector3(s * (HALL_STEP_HALF + 0.1), hd, z), Vector3(s * (HALL_DAIS_HALF - 0.12), hd, z))
-		_railing(root, Vector3(s * (HALL_DAIS_HALF - 0.12), hd, z), Vector3(s * (HALL_DAIS_HALF - 0.12), hd, z - 1.4))
+		_railing(root, Vector3(s * (HALL_DAIS_HALF - 0.12), hd, z), Vector3(s * (HALL_DAIS_HALF - 0.12), hd, -HALL_IN_Z))
+		var rw := (HALL_DAIS_HALF - 0.12) - (HALL_STEP_HALF + 0.1)
+		_collider(root, Vector3(rw, 0.6, 0.16), Vector3(s * (HALL_STEP_HALF + 0.1 + rw / 2.0), hd + 0.3, z))
+		_collider(root, Vector3(0.16, 0.6, side_len), Vector3(s * (HALL_DAIS_HALF - 0.12), hd + 0.3, z - side_len / 2.0))
 
 
 ## 一段低矮木护栏（高 0.5）：两头和中间立柱、上下两道扶手、柱头描金。a、b：护栏两端在地面（台面）上的点。
@@ -1214,15 +1232,18 @@ static func _hall_carpet(root: Node3D) -> void:
 		_part(root, Vector3(w - 0.2, 0.014, 0.07), Vector3(0, 0.007, cz + s * (length / 2 - 0.12)), DARK_GOLD)
 
 
-## 后墙正上方的牌匾：黑底金框，正楷金字「阎罗殿」（字是预先渲染好的贴图，不用概念图上的字）。
+## 后墙正上方的牌匾：黑底金框，正楷金字「阎罗殿」，斜挂在额枋横梁正前，俯视机位下完整可见不切字。
 static func _hall_plaque(root: Node3D) -> void:
-	var c := Vector3(0, 4.75, -HALL_IN_Z + 0.07)
-	var size := Vector2(3.3, 1.12)
-	_part(root, Vector3(size.x, size.y, 0.12), c, BLACK_LACQUER)
-	var fw := 0.09
+	var holder := Node3D.new()
+	holder.position = Vector3(0, 3.92, -HALL_IN_Z + 0.38)
+	holder.rotation_degrees.x = 12.0
+	root.add_child(holder)
+	var size := Vector2(2.85, 0.88)
+	_part(holder, Vector3(size.x, size.y, 0.12), Vector3.ZERO, BLACK_LACQUER)
+	var fw := 0.08
 	for s in [-1.0, 1.0]:                                                                       # 金框
-		_part(root, Vector3(size.x + 0.02, fw, 0.15), c + Vector3(0, s * (size.y / 2 - fw / 2 + 0.01), 0), DARK_GOLD)
-		_part(root, Vector3(fw, size.y + 0.02, 0.15), c + Vector3(s * (size.x / 2 - fw / 2 + 0.01), 0, 0), DARK_GOLD)
+		_part(holder, Vector3(size.x + 0.02, fw, 0.15), Vector3(0, s * (size.y / 2 - fw / 2 + 0.01), 0), DARK_GOLD)
+		_part(holder, Vector3(fw, size.y + 0.02, 0.15), Vector3(s * (size.x / 2 - fw / 2 + 0.01), 0, 0), DARK_GOLD)
 	var face := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(size.x - fw * 2, size.y - fw * 2)
@@ -1232,13 +1253,13 @@ static func _hall_plaque(root: Node3D) -> void:
 		m.albedo_texture = load(HALL_PLAQUE_TEX)
 		m.emission_enabled = true                                                               # 金字在暗处也看得清
 		m.emission_texture = m.albedo_texture
-		m.emission_energy_multiplier = 0.25
+		m.emission_energy_multiplier = 0.32
 	else:
 		m.albedo_color = BLACK_LACQUER
 	qm.material = m
 	face.mesh = qm
-	face.position = c + Vector3(0, 0, 0.065)
-	root.add_child(face)
+	face.position = Vector3(0, 0, 0.065)
+	holder.add_child(face)
 	if not ResourceLoader.exists(HALL_PLAQUE_TEX):                                              # 贴图缺失时退回普通字体
 		var l := Label3D.new()
 		l.text = "阎罗殿"
@@ -1246,13 +1267,14 @@ static func _hall_plaque(root: Node3D) -> void:
 		l.pixel_size = 0.004
 		l.modulate = DARK_GOLD.lightened(0.2)
 		l.position = face.position + Vector3(0, 0, 0.01)
-		root.add_child(l)
+		holder.add_child(l)
 
 
 ## 陈设落位；返回阎罗王坐在宝座上时的站位（宝座位置 + 登记的 sit 偏移）。尺寸和 GLB 登记在 data/props.json。
 static func _hall_furniture(root: Node3D) -> Vector3:
 	var throne := Vector3(0, HALL_DAIS_H, -14.4)
 	_prop(root, "yanluo_throne", throne, 0)                                    # 高台正中；靠背离屏风约 0.25 米
+	_hall_footstool(root, throne + Vector3(0, 0, 0.56))                        # 宝座前玄黑鎏金御用脚踏，承托阎罗王双靴稳稳着实
 	_prop(root, "yanluo_screen", Vector3(0, HALL_DAIS_H, -15.4), 0)           # 宝座背后；屏风脚离后墙约 3 厘米
 	var desk := Vector3(0, 0, -10.2)
 	var desk_node := _prop(root, "yanluo_judge_desk", desk, 0)                # 红毯尽头正中；判官站在案桌前右侧
@@ -1274,16 +1296,42 @@ static func _hall_furniture(root: Node3D) -> Vector3:
 			_glow(root, lc, (sh.y - sh.x) * 0.8, Color(1.0, 0.55, 0.3, 0.32))
 	_light(root, lamp, Color(1.0, 0.7, 0.4), 4.5, 1.3)                        # 案桌右端的暖光
 	_glow(root, lamp, 0.22, Color(1.0, 0.7, 0.4, 0.3))
-	for i in 2:                                                                # 香炉：高台前左右各一，上方幽青色飘烟
+	for i in 2:                                                                # 香炉：高台前左右各一，上方袅袅白烟
 		var s := -1.0 if i == 0 else 1.0
 		var cp := Vector3(s * 3.0, 0, -11.55)
 		_prop(root, "yanluo_incense", cp, 0, true, "yanluo_incense_%d" % (i + 1))
 		var top := cp + PropData.point("yanluo_incense", "smoke", Vector3(0, PropData.size("yanluo_incense").y, 0))
 		_smoke(root, top, float(i) * 5.3)
-		_glow(root, top + Vector3(0, 0.15, 0), 0.35, Color(0.45, 0.85, 0.85, 0.12))
-		_light(root, top + Vector3(0, 0.3, 0), Color(0.45, 0.85, 0.85), 2.5, 0.35)
+		_glow(root, top + Vector3(0, 0.15, 0), 0.30, Color(0.95, 0.94, 0.92, 0.08))
+		_light(root, top + Vector3(0, 0.3, 0), Color(0.96, 0.93, 0.88), 2.2, 0.22)
+	var sn := 0
+	for z in [10.6, 5.8, 1.0, -3.8, -8.6]:                                    # 青石小鬼雕像：5 对共 10 尊对称列队，面朝中央红毯
+		for s in [-1.0, 1.0]:
+			sn += 1
+			_prop(root, "yanluo_imp_statue", Vector3(s * 3.3, 0, z), -90.0 * s, true, "yanluo_imp_statue_%d" % sn)
 	_light(root, Vector3(0, 3.2, -12.8), Color(1.0, 0.78, 0.55), 7.0, 0.55)  # 宝座一带很弱的补光，阎罗王不至于黑成一团
-	return throne + PropData.point("yanluo_throne", "sit", Vector3(0, 0.775, -0.16))
+	return throne + PropData.point("yanluo_throne", "sit", Vector3(0, 0.28, 0.16))
+
+
+## 宝座前的玄黑鎏金御用脚踏（两阶式低凳，总高 0.425 米与阎罗王坐姿鞋底精准对齐，黑漆描金配暗红锦面）。
+static func _hall_footstool(root: Node3D, pos: Vector3) -> void:
+	var r := Node3D.new()
+	r.name = "yanluo_footstool"
+	r.position = pos
+	root.add_child(r)
+	var w := 1.04
+	var d := 0.42
+	var h := 0.425
+	# 底层宽台基 + 四短足
+	_part(r, Vector3(w + 0.10, 0.08, d + 0.08), Vector3(0, 0.04, 0), BLACK_LACQUER)
+	_part(r, Vector3(w + 0.12, 0.025, d + 0.10), Vector3(0, 0.085, 0), DARK_GOLD)
+	# 中段黑漆方座 + 四周描金边线
+	_part(r, Vector3(w - 0.04, h - 0.14, d - 0.04), Vector3(0, 0.08 + (h - 0.14) / 2.0, 0), BLACK_LACQUER)
+	_part(r, Vector3(w + 0.02, 0.03, d + 0.02), Vector3(0, h - 0.055, 0), DARK_GOLD)
+	# 顶面黑漆沿 + 暗红锦垫（与宝座坐垫同色呼应，顶面正好落在 y = 0.425）
+	_part(r, Vector3(w, 0.04, d), Vector3(0, h - 0.02, 0), BLACK_LACQUER)
+	_part(r, Vector3(w - 0.14, 0.02, d - 0.10), Vector3(0, h - 0.005, 0), Color(0.36, 0.08, 0.07))
+	_collider(root, Vector3(w + 0.06, h, d + 0.06), pos + Vector3(0, h / 2.0, 0))
 
 
 ## 家具自身坐标里的一块范围（box），按落位点 pos、朝向 yaw（度）换成世界坐标的水平矩形（x, z）。
@@ -1306,7 +1354,7 @@ static func _smoke(root: Node3D, base: Vector3, seed: float) -> void:
 	qm.size = Vector2(0.9, 2.1)
 	var m := _shader_mat(SMOKE_SHADER)
 	m.set_shader_parameter("seed", seed)
-	m.set_shader_parameter("tint", GHOST_CYAN)
+	m.set_shader_parameter("tint", INCENSE_SMOKE_WHITE)
 	qm.material = m
 	mi.mesh = qm
 	mi.position = base + Vector3(0, 1.02, 0)

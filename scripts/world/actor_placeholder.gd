@@ -48,6 +48,7 @@ var anim_run := ""
 var _label: Label3D
 var _marker: Label3D
 var _bubble: Label3D
+var _collider: CollisionShape3D
 var _speaking := false
 var _bubble_on := false
 var _motion := Motion.IDLE
@@ -112,6 +113,19 @@ static func create(id: String) -> ActorPlaceholder:
 	# 主角与随行漂浮幽灵的朝向由主角决定；其他静态 NPC 正式模型默认面向镜头（+Z）
 	if a.is_model and id != "player" and not a.floating:
 		a.rotation.y = PI
+	# 落地 NPC 挂实体碰撞体，防止玩家穿模穿过角色身体
+	if id != "player" and not a.floating:
+		var sb := StaticBody3D.new()
+		sb.name = "Collider"
+		var cs := CollisionShape3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = clampf(float(c.get("radius", 0.28)), 0.22, 0.36)
+		cap.height = maxf(a.body_height, cap.radius * 2.2)
+		cs.shape = cap
+		cs.position.y = cap.height / 2.0
+		sb.add_child(cs)
+		a.add_child(sb)
+		a._collider = cs
 	# 物理插值只给主角用（它在物理帧里移动，挂在 PlayerController 下继承插值）。
 	# 其他角色是摆放的，或在 _process 里跟随、浮动，开着插值反而会抖。
 	if id != "player":
@@ -252,6 +266,12 @@ func bubble_text() -> String:
 func set_speaking(v: bool) -> void:
 	_speaking = v
 	_refresh()
+
+
+## 开关 NPC 实体碰撞（作为随行者跟着主角走时暂时关闭，避免卡住主角路线）。
+func set_solid(v: bool) -> void:
+	if _collider:
+		_collider.disabled = not v
 
 
 func _refresh() -> void:

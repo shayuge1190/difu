@@ -15,6 +15,7 @@ var visual: ActorPlaceholder
 
 
 func _ready() -> void:
+	floor_snap_length = 0.25
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.3

@@ -168,6 +168,8 @@ func camera_goal(talking: bool) -> Array:
 		return [mid + TALK_CAM_OFFSET * k, mid + TALK_LOOK_SHIFT * k]
 	if _fixed_cam.size() == 2:
 		return _fixed_cam
+	if _cam_clamp.size() == 2:
+		p = p.clamp(_cam_clamp[0], _cam_clamp[1])
 	return [p + Vector3(0, 7.5, 8.5), p + Vector3(0, 0.8, 0)]
 
 
@@ -324,6 +326,7 @@ func change_location(id: String) -> void:
 	var info := LocationBuilder.build(id, world)
 	current_location = id
 	_fixed_cam = info.get("fixed_cam", [])
+	_cam_clamp = info.get("cam_clamp", [])
 	env.environment.background_color = info.bg
 	teleport_pos = info.teleport
 	teleport_marker = null
@@ -341,13 +344,17 @@ func change_location(id: String) -> void:
 	for rid in LocationBuilder.RESIDENTS.get(id, []):
 		_spawn_actor(rid, info.spots.get(rid, Vector3.ZERO))
 	for i in followers.size():
-		_spawn_actor(followers[i], info.spawn + Vector3(-1.0 - i * 0.8, 0, 1.0 + i * 0.4))
+		var fid: String = followers[i]
+		_spawn_actor(fid, info.spawn + Vector3(-1.0 - i * 0.8, 0, 1.0 + i * 0.4))
+		if actors.has(fid):
+			actors[fid].set_solid(false)
 	talk_partner = ""
 	snap_camera()
 
 
 var _spots: Dictionary = {}
 var _fixed_cam: Array = []
+var _cam_clamp: Array = []
 
 
 ## 把主角瞬移到某处。开启物理插值后，瞬移要重置插值，否则画面会从旧位置滑过来一帧。
@@ -407,11 +414,15 @@ func add_follower(id: String) -> void:
 		followers.append(id)
 	if not actors.has(id):
 		_spawn_actor(id, player.global_position + Vector3(-1.0, 0, 1.0))
+	if actors.has(id):
+		actors[id].set_solid(false)
 	guest_ids.erase(id)
 
 
 func remove_follower(id: String) -> void:
 	followers.erase(id)
+	if actors.has(id):
+		actors[id].set_solid(true)
 	if actors.has(id) and not guest_ids.has(id):
 		guest_ids.append(id)
 
