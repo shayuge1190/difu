@@ -166,6 +166,8 @@ func camera_goal(talking: bool) -> Array:
 		var d: float = 0.0 if q == null else p.distance_to(q)
 		var k := clampf(d / 2.5, 1.0, 2.2)   # 两人相距越远，镜头拉得越远
 		return [mid + TALK_CAM_OFFSET * k, mid + TALK_LOOK_SHIFT * k]
+	if _fixed_cam.size() == 2:
+		return _fixed_cam
 	return [p + Vector3(0, 7.5, 8.5), p + Vector3(0, 0.8, 0)]
 
 
@@ -315,6 +317,7 @@ func change_location(id: String) -> void:
 	guest_ids = []
 	var info := LocationBuilder.build(id, world)
 	current_location = id
+	_fixed_cam = info.get("fixed_cam", [])
 	env.environment.background_color = info.bg
 	teleport_pos = info.teleport
 	teleport_marker = null
@@ -337,6 +340,7 @@ func change_location(id: String) -> void:
 
 
 var _spots: Dictionary = {}
+var _fixed_cam: Array = []
 
 
 ## 把主角瞬移到某处。开启物理插值后，瞬移要重置插值，否则画面会从旧位置滑过来一帧。

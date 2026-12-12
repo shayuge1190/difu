@@ -38,12 +38,13 @@ static func build(id: String, root: Node3D) -> Dictionary:
 			# 照作者定稿概念图（art/chapter_01/environments/home/approved/CH01_ENV_HOME_CONCEPT_v01.jpg，2026-12-12）：
 			# 木地板、米灰泥墙配木柱屋梁，后墙正中木格棂窗，前矮墙中间留门缺口（原稿"冲出门，传送进阎罗殿"）。
 			# 家具都贴墙放，中间大片留白，右墙前不放东西。尺寸、模型登记见 data/props.json。
-			info.bg = Color(0.12, 0.16, 0.2)
+			info.bg = Color(0.035, 0.045, 0.065)
 			_home_shell(root)
 			_home_furniture(root)
 			info.spawn = Vector3(-1.2, 0, -1.2)
 			info.teleport = Vector3(0, 0, 3.2)
-			info["teleport_door"] = true                    # 传送点画成门缺口里地上的一道微光，不画青色圆盘
+			info["teleport_door"] = true                    # 传送点画成门缺口里的古风迎宾门垫，不画青色方块
+			info["fixed_cam"] = [Vector3(0, 6.6, 7.8), Vector3(0, 0.55, 0.40)]  # 室内固定俯视机位，整屋居中满屏，走动时不露大片房外虚空
 			info.spots = {"guest_0": Vector3(0.6, 0, 2.0), "guest_1": Vector3(-0.8, 0, 2.2)}
 		"yanluo_hall":
 			info.bg = Color(0.07, 0.05, 0.06)
@@ -469,7 +470,6 @@ static func _home_shell(root: Node3D) -> void:
 	for sx in [-1.0, 1.0]:                                                 # 四角的大木柱（前两角也是通高，和概念图一样）
 		for sz in [-1.0, 1.0]:
 			_part(root, Vector3(0.37, 3.05, 0.37), Vector3(sx * 3.965, 1.525, sz * 3.965), BEAM)
-	_rug(root, Vector3(-2.05, 0, -2.45))
 
 
 ## 后墙：两侧泥墙、正中木格棂窗（窗外是雾景），窗下木护墙板。
@@ -604,7 +604,7 @@ static func _home_furniture(root: Node3D) -> void:
 	_prop(root, "home_stool", Vector3(2.6, 0, -2.78), 0)                    # 书桌前
 	_prop(root, "home_clothes_rack", Vector3(-3.565, 0, -1.2), 90)          # 左墙，床尾旁，横杆顺着墙
 	_prop(root, "home_cabinet", Vector3(-3.572, 0, 3.402), 90)                # 左前角，柜门朝屋里
-	_prop(root, "home_tea_table", Vector3(3.045, 0, 3.45), 0)               # 右前角，长边顺着前墙
+	_prop(root, "home_tea_table", Vector3(2.45, 0, 1.15), 0)                # 右中偏前，避开前矮墙遮挡
 	# 灯：两盏灯笼的暖光（光源在灯罩中心）、窗口一点冷光，再加一盏很弱的顶光，中间留白处不至于太黑
 	var ls := PropData.shade("home_floor_lantern")
 	var lantern := Vector3(1.3, (ls.x + ls.y) / 2, -3.55)
@@ -689,15 +689,33 @@ static func _prop_placeholder(r: Node3D, id: String, s: Vector3) -> void:
 		_: _part(r, s, Vector3(0, s.y / 2, 0), WOOD)
 
 
-## 传送点的标记：门缺口里地上一道淡淡的青色微光，往门口（+Z）多铺一点（main.gd 创建，标题画面隐藏）。
+## 传送点的标记：门缺口里铺一块同款古风门垫（横版地毯），替代突兀的亮蓝方块（main.gd 创建，标题画面隐藏）。
 static func door_marker(root: Node3D, pos: Vector3) -> MeshInstance3D:
+	var w := 1.26
+	var d := 0.82
 	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(1.2, 0.02, 0.8)
-	mesh.material = _mat(Color(0.4, 0.9, 1.0, 0.35), true)
-	mi.mesh = mesh
-	mi.position = pos + Vector3(0, 0.012, 0.15)
+	var base := BoxMesh.new()
+	base.size = Vector3(w, 0.01, d)
+	base.material = _mat(TEAL)
+	mi.mesh = base
+	mi.position = pos + Vector3(0, 0.006, 0.16)
 	root.add_child(mi)
+	_part(mi, Vector3(w - 0.18, 0.013, d - 0.18), Vector3(0, 0.0015, 0), CREAM)                 # 米色地心
+	var lw := 0.016
+	var ix := (w - 0.18) / 2 - 0.05
+	var iz := (d - 0.18) / 2 - 0.05
+	for s in [-1.0, 1.0]:                                                                       # 细边线
+		_part(mi, Vector3(ix * 2 + lw, 0.015, lw), Vector3(0, 0.0025, s * iz), TEAL)
+		_part(mi, Vector3(lw, 0.015, iz * 2 + lw), Vector3(s * ix, 0.0025, 0), TEAL)
+	for sx in [-1.0, 1.0]:                                                                      # 四角小花纹
+		for sz in [-1.0, 1.0]:
+			var k := Vector3(sx * (ix - 0.055), 0.0028, sz * (iz - 0.055))
+			_part(mi, Vector3(0.06, 0.0156, lw), k, TEAL)
+			_part(mi, Vector3(lw, 0.0156, 0.06), k, TEAL)
+	for sx in [-1.0, 1.0]:                                                                      # 左右两头流苏
+		for j in 9:
+			var z := -d / 2 + 0.05 + j * (d - 0.1) / 8.0
+			_part(mi, Vector3(0.06, 0.006, 0.026), Vector3(sx * (w / 2 + 0.025), -0.002, z), CREAM.darkened(0.08))
 	return mi
 
 
